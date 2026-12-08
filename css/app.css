@@ -151,3 +151,9 @@ em.bad{color:var(--red);font-weight:700;font-style:normal}em.warn{color:var(--wa
 .toast.show{opacity:1;transform:translate(-50%,0)}.toast.bad{background:var(--red)}
 
 @media (max-width:760px){.tiles{grid-template-columns:1fr}.today>div{grid-template-columns:1fr 1fr 50px}.grid2,.sigs{grid-template-columns:1fr}.grid2 .span2{grid-column:auto}.srow{grid-template-columns:1fr 80px 70px 40px}.list-head{grid-template-columns:1fr}}
+
+/* manager review */
+.item.rv{padding-right:150px}
+.mcheck{position:absolute;right:10px;top:10px;min-width:124px;height:44px;border-radius:10px;border:2px solid #1f1b16;background:#fff;font-weight:700;cursor:pointer;padding:0 10px}
+.mcheck.on{background:#1f1b16;color:#fff;font-weight:600;font-size:.85rem}
+.sec-head .count b{font-weight:600}.sec-head .count b.okc{color:var(--green)}

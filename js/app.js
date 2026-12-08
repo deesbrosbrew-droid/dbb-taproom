@@ -25,10 +25,11 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
   function newDay(date) {
-    return { date: date || businessDate(), created: Date.now(), checks: {}, notes: {}, readings: {}, stock: {}, text: {}, signoffs: {}, periodic: {}, vendor: {}, signatures: {}, closed: null };
+    return { date: date || businessDate(), created: Date.now(), checks: {}, notes: {}, readings: {}, stock: {}, text: {}, signoffs: {}, mchecks: {}, periodic: {}, vendor: {}, signatures: {}, closed: null };
   }
   function ensureDay() {
     if (!day) { day = newDay(); saveDay(); return; }
+    if (!day.mchecks) day.mchecks = {};
     if (day.closed && day.date !== businessDate()) { day = newDay(); saveDay(); }
   }
 
@@ -158,8 +159,10 @@
     const so = day.signoffs[key + ':' + s.id] || {};
     const items = s.items; const done = items.filter(it => it.type === 'stock' || Report.itemComplete(cfg, day, it)).length;
     const isBart = key.startsWith('bartender');
-    const open = review ? !!S.open[key + s.id] : true;
-    let html = `<section class="card ${done === items.length ? 'complete' : ''}"><div class="sec-head" ${review ? `data-act="toggle" data-k="${key + s.id}"` : ''}><h2>${h(s.title)}</h2><span class="count">${done}/${items.length}</span>${review ? `<span class="caret">${open ? '▾' : '▸'}</span>` : ''}</div>`;
+    const open = review ? S.open[key + s.id] !== false : true;
+    const conf = review ? items.filter(it => it.type !== 'stock' && it.type !== 'text' && day.mchecks[it.id]).length : 0;
+    const confTotal = items.filter(it => it.type !== 'stock' && it.type !== 'text').length;
+    let html = `<section class="card ${done === items.length ? 'complete' : ''}"><div class="sec-head" ${review ? `data-act="toggle" data-k="${key + s.id}"` : ''}><h2>${h(s.title)}</h2><span class="count">${review ? `Bartender ${done}/${items.length} · <b class="${conf === confTotal ? 'okc' : ''}">Confirmed ${conf}/${confTotal}</b>` : `${done}/${items.length}`}</span>${review ? `<span class="caret">${open ? '▾' : '▸'}</span>` : ''}</div>`;
     if (open) html += `<ul class="items">${items.map(it => itemView(it, review)).join('')}</ul>`;
     html += `<div class="signoff">`;
     if (isBart || !review) html += so.done ? `<span class="sig ok">Done: <b>${h(so.done.name)}</b> ${tm(so.done.at)}</span>` : (!review ? `<button class="btn small" data-act="sign" data-k="${key}:${s.id}" data-w="done">Initial this area</button>` : `<span class="sig muted">Not initialed by bartender yet</span>`);
@@ -170,8 +173,9 @@
   function stamp(c) { return c ? `<span class="stamp">✓ ${h(c.by)} · ${tm(c.at)}</span>` : ''; }
   function itemView(it, ro) {
     const c = day.checks[it.id]; const note = day.notes[it.id]; const r = day.readings[it.id] || {};
-    const cls = ['item', it.highlight ? 'hl' : '', it.required ? 'req' : ''].join(' ');
-    const noteBtn = ro ? '' : `<button class="note-btn" data-act="note" data-id="${it.id}" aria-label="Add note">✎</button>`;
+    const cls = ['item', it.highlight ? 'hl' : '', it.required ? 'req' : '', ro ? 'rv' : ''].join(' ');
+    const mc = day.mchecks[it.id];
+    const noteBtn = ro ? `<button class="mcheck ${mc ? 'on' : ''}" data-act="mcheck" data-id="${it.id}">${mc ? `✓ ${h(initials(mc.by))} ${tm(mc.at)}` : 'Confirm'}</button>` : `<button class="note-btn" data-act="note" data-id="${it.id}" aria-label="Add note">✎</button>`;
     const noteHtml = note ? `<div class="note">Note: ${h(note)}</div>` : '';
     const tag = it.required ? '<span class="req-tag">Required</span>' : '';
     if (it.type === 'temps') {
@@ -212,7 +216,7 @@
     }).join('')}`).join('')}</div>`;
   }
   function reviewView() {
-    let html = `<p class="muted">Walk each area, check the work, and tap <b>Manager: initial area</b>. Tap an area to see each task and when it was checked off.</p>`;
+    let html = `<p class="muted">Walk each area and check the bartender's work. Tap <b>Confirm</b> on each task you've checked, then <b>Manager: initial area</b>. Times show when the bartender checked each task off.</p>`;
     for (const key of ['bartender-opening', 'bartender-closing']) {
       const p = listProgress(key);
       html += `<div class="list-head"><h1>Bartender ${LIST_TITLE[key].toLowerCase()}</h1><div class="bar big"><i style="width:${p.total ? p.done / p.total * 100 : 0}%"></i></div><span>${p.done} of ${p.total} done</span></div>`;
@@ -346,7 +350,13 @@
       case 'person-other': { const n = await ask('Your name', { placeholder: 'First and last name' }); if (n && n.trim()) { S.person = n.trim(); S.role = S.pickRole; S.pickRole = null; S.tab = null; render(); } break; }
       case 'switch': S.role = null; S.person = null; S.pickRole = null; S.tab = null; S.admin = false; render(); break;
       case 'tab': S.tab = el.dataset.tab; window.scrollTo(0, 0); render(); break;
-      case 'toggle': S.open[el.dataset.k] = !S.open[el.dataset.k]; render(); break;
+      case 'toggle': S.open[el.dataset.k] = S.open[el.dataset.k] === false; render(); break;
+      case 'mcheck': {
+        if (!id || !canEdit()) return;
+        if (S.role !== 'manager') { toast('Only a manager can confirm tasks.', true); return; }
+        if (day.mchecks[id]) delete day.mchecks[id]; else day.mchecks[id] = { by: person(), at: Date.now() };
+        saveDay(); render(); break;
+      }
       case 'check': {
         if (!id || !canEdit()) return;
         if (day.checks[id]) { if (day.checks[id].by !== person() && !await confirmBox(`Un-check this? It was checked by ${day.checks[id].by}.`)) return; delete day.checks[id]; }
@@ -460,7 +470,7 @@
     const item = (t, arr, cls) => arr.length ? `<details ${cls === 'bad' ? 'open' : ''}><summary class="${cls}">${t}: ${arr.length}</summary><ul>${arr.slice(0, 40).map(x => `<li>${h(x)}</li>`).join('')}${arr.length > 40 ? `<li>…and ${arr.length - 40} more</li>` : ''}</ul></details>` : '';
     const barts = staffFor('bartender');
     modal(`<h2>Close &amp; Save Report</h2>
-      <div class="summary">${item('Missing required entries', f.missing, 'bad')}${item('Out-of-range readings', f.range, 'bad')}${item('Low stock', f.low, 'warn')}${item('Bartender areas not initialed by a manager', f.unsigned, 'warn')}${item('Tasks not checked off', f.unchecked, 'warn')}
+      <div class="summary">${item('Missing required entries', f.missing, 'bad')}${item('Out-of-range readings', f.range, 'bad')}${item('Low stock', f.low, 'warn')}${item('Bartender areas not initialed by a manager', f.unsigned, 'warn')}${item('Bartender tasks not confirmed by a manager', f.unconfirmed, 'warn')}${item('Tasks not checked off', f.unchecked, 'warn')}
       ${!f.missing.length && !f.range.length && !f.unchecked.length ? '<p class="ok-text">Everything is checked off and every reading is in.</p>' : '<p class="muted">You can still close. Anything missing is flagged on the report.</p>'}</div>
       <div class="sigs"><div><label>Closing bartender <select id="sb">${barts.map(p => `<option>${h(p.name)}</option>`).join('')}<option value="">Other / none</option></select></label><canvas id="padB"></canvas><button class="btn small ghost" id="clrB">Clear</button></div>
       <div><label>Manager: <b>${h(person())}</b></label><canvas id="padM"></canvas><button class="btn small ghost" id="clrM">Clear</button></div></div>
