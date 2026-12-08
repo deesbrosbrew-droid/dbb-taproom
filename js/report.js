@@ -1,8 +1,8 @@
 // Builds the nightly report (model -> PDF + XLSX).
 window.Report = (function () {
   const LISTS = [
-    ['bartender-opening', 'Opening: Bartender'], ['manager-opening', 'Opening: Manager'],
-    ['bartender-closing', 'Closing: Bartender'], ['manager-closing', 'Closing: Manager'],
+    ['bartender-opening', 'Opening: Bartender'], ['manager-opening', 'Opening: Manager / Lead'],
+    ['bartender-closing', 'Closing: Bartender'], ['manager-closing', 'Closing: Manager / Lead'],
   ];
   const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const tm = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';

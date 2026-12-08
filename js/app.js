@@ -5,7 +5,7 @@
   const tm = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const uid = p => (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
-  const APP_VERSION = '2026-12-08b';
+  const APP_VERSION = '2026-12-08c';
   const DOW = Report.DOW;
   const LIST_TITLE = { 'bartender-opening': 'Opening', 'bartender-closing': 'Closing', 'manager-opening': 'Opening', 'manager-closing': 'Closing' };
 
@@ -108,7 +108,7 @@
       <div class="top-r">
         ${pending ? `<button class="chip warn" data-act="retry">${pending} report${pending > 1 ? 's' : ''} not uploaded. Retry</button>` : ''}
         ${S.phone ? `<span class="dot ${dbx ? 'ok' : 'off'}" title="${dbx ? 'Dropbox connected' : 'Dropbox not connected'}"></span>` : `<span class="chip ${dbx ? 'ok' : 'off'}" title="Dropbox">${dbx ? 'Dropbox connected' : 'Dropbox not connected'}</span>`}
-        ${S.person ? `<button class="chip person" data-act="switch">${h(S.phone ? S.person.split(' ')[0] : S.person)}${S.phone ? '' : ` · ${S.role === 'manager' ? 'Manager' : 'Bartender'}`} <u>Switch</u></button>` : ''}
+        ${S.person ? `<button class="chip person" data-act="switch">${h(S.phone ? S.person.split(' ')[0] : S.person)}${S.phone ? '' : ` · ${S.role === 'manager' ? 'Manager / Lead' : 'Bartender'}`} <u>Switch</u></button>` : ''}
         <button class="icon" data-act="admin" aria-label="Admin">⚙</button>
       </div></header>`;
   }
@@ -122,17 +122,17 @@
     if (!S.pickRole) {
       html += `<h1>Who's checking in?</h1><div class="tiles">
         <button class="tile" data-act="pick" data-role="bartender"><span class="t-ic"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M10 14h22v26a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3z"/><path d="M32 19h5a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5"/><path d="M10 14c0-4 3-7 7-6 2-3 7-3 9 0 4-1 6 2 6 6" fill="#f3e3c7"/><path d="M16 22v14M22 22v14M27 22v14"/></svg></span>Bartender</button>
-        <button class="tile" data-act="pick" data-role="manager"><span class="t-ic"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="10" y="8" width="28" height="35" rx="3"/><rect x="17" y="5" width="14" height="7" rx="2" fill="#f3e3c7"/><path d="M16 21l3 3 6-6M16 32l3 3 6-6M29 22h4M29 33h4"/></svg></span>Manager</button>
+        <button class="tile" data-act="pick" data-role="manager"><span class="t-ic"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="10" y="8" width="28" height="35" rx="3"/><rect x="17" y="5" width="14" height="7" rx="2" fill="#f3e3c7"/><path d="M16 21l3 3 6-6M16 32l3 3 6-6M29 22h4M29 33h4"/></svg></span>Manager / Lead</button>
         <button class="tile disabled" disabled><span class="t-ic"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="20" cy="26" r="13"/><path d="M33 26h11"/><circle cx="20" cy="26" r="5" fill="#f3e3c7"/></svg></span>Kitchen<small>Coming soon</small></button></div>`;
     } else {
       const ppl = staffFor(S.pickRole);
-      html += `<h1>${S.pickRole === 'manager' ? 'Manager' : 'Bartender'}: tap your name</h1><div class="names">
+      html += `<h1>${S.pickRole === 'manager' ? 'Manager / Lead' : 'Bartender'}: tap your name</h1><div class="names">
         ${ppl.map(p => `<button class="name" data-act="person" data-name="${h(p.name)}">${h(p.name)}</button>`).join('')}
         <button class="name other" data-act="person-other">Someone else…</button></div>
-        ${ppl.length ? '' : `<p class="muted">No ${S.pickRole}s are set up yet. A manager can add staff in Admin &gt; Staff.</p>`}
+        ${ppl.length ? '' : `<p class="muted">No ${S.pickRole === 'manager' ? 'managers or leads' : 'bartenders'} are set up yet. A manager can add staff in Admin &gt; Staff.</p>`}
         <button class="btn ghost" data-act="unpick">Back</button>`;
     }
-    const lists = ['bartender-opening', 'manager-opening', 'bartender-closing', 'manager-closing'].map(k => { const p = listProgress(k); return `<div><span>${k.startsWith('manager') ? 'Manager' : 'Bartender'} ${LIST_TITLE[k].toLowerCase()}</span><div class="bar"><i style="width:${p.total ? p.done / p.total * 100 : 0}%"></i></div><small>${p.done}/${p.total}</small></div>`; }).join('');
+    const lists = ['bartender-opening', 'manager-opening', 'bartender-closing', 'manager-closing'].map(k => { const p = listProgress(k); return `<div><span>${k.startsWith('manager') ? 'Manager / Lead' : 'Bartender'} ${LIST_TITLE[k].toLowerCase()}</span><div class="bar"><i style="width:${p.total ? p.done / p.total * 100 : 0}%"></i></div><small>${p.done}/${p.total}</small></div>`; }).join('');
     html += `<section class="today"><h3>Today so far</h3>${lists}</section></main>`;
     return html;
   }
@@ -158,7 +158,7 @@
   }
   function listView(key, review) {
     const p = listProgress(key);
-    let html = `<div class="list-head"><h1>${S.role === 'manager' && !review ? 'Manager' : 'Bartender'} ${LIST_TITLE[key].toLowerCase()}</h1><div class="bar big"><i style="width:${p.total ? p.done / p.total * 100 : 0}%"></i></div><span>${p.done} of ${p.total} done</span></div>`;
+    let html = `<div class="list-head"><h1>${S.role === 'manager' && !review ? 'Manager / Lead' : 'Bartender'} ${LIST_TITLE[key].toLowerCase()}</h1><div class="bar big"><i style="width:${p.total ? p.done / p.total * 100 : 0}%"></i></div><span>${p.done} of ${p.total} done</span></div>`;
     for (const s of cfg.checklists[key] || []) html += sectionView(key, s, review);
     return html;
   }
@@ -256,7 +256,7 @@
       cfg.staff.forEach((p, i) => {
         html += `<section class="card"><div class="row between"><input class="big" data-cfg="staff.${i}.name" value="${h(p.name)}"><button class="btn small danger" data-act="del" data-path="staff" data-i="${i}">Remove</button></div>
           <div class="row"><label class="ck"><input type="checkbox" data-act="role" data-i="${i}" data-role="bartender" ${(p.roles || []).includes('bartender') ? 'checked' : ''}> Bartender</label>
-          <label class="ck"><input type="checkbox" data-act="role" data-i="${i}" data-role="manager" ${(p.roles || []).includes('manager') ? 'checked' : ''}> Manager / lead</label></div>
+          <label class="ck"><input type="checkbox" data-act="role" data-i="${i}" data-role="manager" ${(p.roles || []).includes('manager') ? 'checked' : ''}> Manager / Lead</label></div>
           <h4>Certifications</h4>${(p.certs || []).map((c, j) => {
             const d = c.expires ? Math.round((Report.dateObj(c.expires) - Report.dateObj(businessDate())) / 86400000) : null;
             const st = d === null ? '' : d < 0 ? '<em class="bad">Expired</em>' : d <= cfg.certWarnDays ? `<em class="warn">Expires in ${d} days</em>` : '<em class="ok">Current</em>';
@@ -267,7 +267,7 @@
       });
     } else if (T === 'lists') {
       const keys = Object.keys(LIST_TITLE);
-      html += `<div class="row between"><h1>Checklists</h1><select data-act="alist">${keys.map(k => `<option value="${k}" ${S.adminList === k ? 'selected' : ''}>${k.startsWith('manager') ? 'Manager' : 'Bartender'} ${LIST_TITLE[k].toLowerCase()}</option>`).join('')}</select></div>
+      html += `<div class="row between"><h1>Checklists</h1><select data-act="alist">${keys.map(k => `<option value="${k}" ${S.adminList === k ? 'selected' : ''}>${k.startsWith('manager') ? 'Manager / Lead' : 'Bartender'} ${LIST_TITLE[k].toLowerCase()}</option>`).join('')}</select></div>
         <p class="muted">Edit the wording, reorder, add, or remove tasks. Changes apply right away.</p>`;
       const L = cfg.checklists[S.adminList];
       L.forEach((s, si) => {
@@ -501,7 +501,7 @@
       <div class="summary">${item('Missing required entries', f.missing, 'bad')}${item('Out-of-range readings', f.range, 'bad')}${item('Low stock', f.low, 'warn')}${item('Bartender areas not initialed by a manager', f.unsigned, 'warn')}${item('Bartender tasks not confirmed by a manager', f.unconfirmed, 'warn')}${item('Cash', f.cash, 'bad')}${item('Tasks not checked off', f.unchecked, 'warn')}
       ${!f.missing.length && !f.range.length && !f.unchecked.length ? '<p class="ok-text">Everything is checked off and every reading is in.</p>' : '<p class="muted">You can still close. Anything missing is flagged on the report.</p>'}</div>
       <div class="sigs"><div><label>Closing bartender <select id="sb">${barts.map(p => `<option>${h(p.name)}</option>`).join('')}<option value="">Other / none</option></select></label><canvas id="padB"></canvas><button class="btn small ghost" id="clrB">Clear</button></div>
-      <div><label>Manager: <b>${h(person())}</b></label><canvas id="padM"></canvas><button class="btn small ghost" id="clrM">Clear</button></div></div>
+      <div><label>Manager / Lead: <b>${h(person())}</b></label><canvas id="padM"></canvas><button class="btn small ghost" id="clrM">Clear</button></div></div>
       <div class="row end"><button class="btn ghost" data-close>Cancel</button><button class="btn primary big" id="doClose">Close &amp; Save Report</button></div>`, (el, close) => {
       const pb = sigPad(el.querySelector('#padB')); const pm = sigPad(el.querySelector('#padM'));
       el.querySelector('#clrB').onclick = () => pb.clear(); el.querySelector('#clrM').onclick = () => pm.clear();
