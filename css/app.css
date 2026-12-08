@@ -189,3 +189,73 @@ em.bad{color:var(--red);font-weight:700;font-style:normal}em.warn{color:var(--wa
 .golink{display:block;color:var(--amber);font-weight:700;font-size:.9rem;margin-top:3px}
 @media (max-width:760px){.grid3,.pgrid{grid-template-columns:1fr 1fr}.ctable input{width:64px}}
 .grid3.three{grid-template-columns:repeat(3,1fr)}
+
+/* ---------- phone layout (Galaxy A21 and similar, ~360px wide) ---------- */
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}.dot.ok{background:#5fd068}.dot.off{background:#e0675a}
+.dpick{display:none}
+body.phone{font-size:16px}
+body.phone .top{padding:8px 10px;gap:8px}
+body.phone .brand{gap:8px}.phone .logo{padding:5px 7px;font-size:.85rem}
+body.phone .brand b{font-size:.95rem}body.phone .brand small{font-size:.75rem}
+body.phone .top-r{gap:6px;flex-wrap:nowrap}
+body.phone .chip{padding:6px 10px;font-size:.8rem;white-space:nowrap}
+body.phone .chip.warn{max-width:110px;overflow:hidden;text-overflow:ellipsis}
+body.phone .icon{font-size:1.4rem;padding:2px 4px}
+body.phone main{padding:8px 10px 90px}
+body.phone h1{font-size:1.25rem}
+body.phone .tabs{top:52px;padding:6px 8px;gap:4px}
+body.phone .tabs button{padding:10px 12px;font-size:.92rem}
+body.phone .list-head{grid-template-columns:1fr;gap:6px}
+body.phone .card{border-radius:12px;margin:10px 0}
+body.phone .sec-head{padding:10px 12px}
+body.phone .sec-head h2{font-size:1.05rem}
+body.phone .sec-head .count{font-size:.85rem;text-align:right}
+body.phone .item{gap:10px;padding:10px 48px 10px 12px}
+body.phone .check{width:40px;height:40px;border-radius:10px}
+body.phone .item .txt{padding-top:4px;font-size:.98rem}
+body.phone .note-btn{right:6px;top:10px;width:36px;height:36px}
+body.phone .signoff{padding:10px 12px}
+body.phone .signoff .btn{width:100%}
+body.phone .item.rv{padding-right:12px;padding-bottom:60px}
+body.phone .mcheck{top:auto;bottom:10px;right:12px;left:62px;width:auto}
+body.phone .temps{grid-template-columns:1fr}
+body.phone .temp{grid-template-columns:1fr 84px auto;padding:8px 10px}
+body.phone .co2{gap:10px}.phone .co2 label{flex-wrap:wrap}.phone .co2 input{width:120px}
+body.phone .seg{flex-wrap:wrap}.phone .seg span{flex-basis:100%}
+body.phone .srow{grid-template-columns:1fr 76px 64px;gap:6px;padding:6px 6px}
+body.phone .srow em{grid-column:1/-1}
+body.phone .srow input{width:76px}
+body.phone .home h1{margin-top:.8em}
+body.phone .tiles{grid-template-columns:1fr;gap:10px}
+body.phone .tile{flex-direction:row;justify-content:flex-start;padding:16px 18px;font-size:1.2rem;gap:14px}
+body.phone .tile .t-ic svg{width:40px;height:40px}
+body.phone .names{grid-template-columns:1fr 1fr;gap:8px}
+body.phone .name{padding:16px 10px;font-size:1rem}
+body.phone .today>div{grid-template-columns:1fr 1fr 44px;gap:8px;font-size:.9rem}
+body.phone .close-box{padding:14px}.phone .close-box .btn.big{width:100%}
+body.phone .modal-bg{padding:8px;align-items:end}
+body.phone .modal{padding:16px;border-radius:16px;max-height:94vh}
+body.phone .sigs{grid-template-columns:1fr}
+body.phone .sigs canvas{height:120px}
+body.phone .row.end .btn{flex:1}
+/* cash on phone */
+body.phone .dpick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+body.phone .dpick button{border:2px solid var(--line);background:#fff;border-radius:12px;padding:8px 4px;font-weight:700;cursor:pointer}
+body.phone .dpick button small{display:block;font-weight:500;color:var(--mute);font-size:.8rem}
+body.phone .dpick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}.phone .dpick button.on small{color:#cbbfa9}
+body.phone .subtabs button{padding:8px 12px;font-size:.9rem}
+body.phone .card.cash{padding:10px}
+body.phone .ctable th,.phone .ctable td{padding:4px}
+body.phone .ctable input{width:76px}
+body.phone .ctable small{display:block;margin:2px 0 0}
+body.phone .grid3,.phone .grid3.three{grid-template-columns:1fr 1fr}
+body.phone .grid3 label{grid-column:1/-1}
+body.phone .pgrid{grid-template-columns:1fr;gap:10px}
+body.phone .prow{grid-template-columns:90px 84px 1fr}
+body.phone .prow.out{grid-template-columns:1fr 84px auto}
+/* admin on phone */
+body.phone .grid2{grid-template-columns:1fr}.phone .grid2 .span2{grid-column:auto}
+body.phone .etable{display:block;overflow-x:auto;white-space:nowrap}
+body.phone .erow{grid-template-columns:1fr}.phone .eopts{justify-content:flex-start;max-width:none}
+body.phone input.big{min-width:0;width:100%}
+body.phone .admin .row.between{flex-direction:column;align-items:stretch}

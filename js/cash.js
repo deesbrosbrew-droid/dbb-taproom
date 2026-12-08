@@ -56,18 +56,21 @@ window.Cash = (function () {
     let html = `<nav class="subtabs">${STAGES.map(([k, l]) => { const s = (day.cash || {})[k]; return `<button class="${stage === k ? 'on' : ''}" data-act="cash-stage" data-st="${k}">${l}${s && s.savedAt ? ' ✓' : ''}</button>`; }).join('')}</nav>`;
     html += `<div class="list-head"><h1>${STAGES.find(s => s[0] === stage)[1]}: cash drawer count</h1><span></span><span>${sd.savedAt ? `Saved by <b>${h(sd.by)}</b> ${new Date(sd.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not saved yet'}</span></div>`;
     html += `<p class="muted">${stage === 'start' ? 'Verify each drawer is reset to its set amount and petty cash is at its set value.' : 'Close every tab first and confirm none are open on the Arryved Sales Summary. Count each drawer starting with pennies, then enter the Arryved cash sales.'}</p>`;
-    // drawers table
-    html += `<section class="card cash"><table class="ctable"><thead><tr><th>Value</th>${c.drawers.map(x => `<th>${h(x.d.name)}${x.d.optional ? `<label class="ck small"><input type="checkbox" data-act="cash-use" data-st="${stage}" data-d="${x.d.id}" ${x.use ? 'checked' : ''} ${dis}> Used today</label>${x.use ? `<label class="ck small"><input type="checkbox" data-act="cash-incl" data-st="${stage}" data-d="${x.d.id}" ${x.inc ? 'checked' : ''} ${dis}> Include in deposit total</label>` : ''}` : ''}</th>`).join('')}<th class="rs">Reset to</th></tr></thead><tbody>`;
+    // drawers table (phones show one drawer at a time)
+    const S = ctx.S; if (!S.cashDrawer || !C.drawers.some(d => d.id === S.cashDrawer)) S.cashDrawer = C.drawers[0].id;
+    const shown = ctx.phone ? c.drawers.filter(x => x.d.id === S.cashDrawer) : c.drawers;
+    if (ctx.phone) html += `<div class="dpick">${c.drawers.map(x => `<button class="${x.d.id === S.cashDrawer ? 'on' : ''}" data-act="cash-drawer" data-d="${x.d.id}">${h(x.d.name.replace('Drawer ', ''))}<small>${x.use && x.counted ? money(x.total) : x.use ? '–' : 'off'}</small></button>`).join('')}</div>`;
+    html += `<section class="card cash"><table class="ctable"><thead><tr><th>Value</th>${shown.map(x => `<th>${h(x.d.name)}${x.d.optional ? `<label class="ck small"><input type="checkbox" data-act="cash-use" data-st="${stage}" data-d="${x.d.id}" ${x.use ? 'checked' : ''} ${dis}> Used today</label>${x.use ? `<label class="ck small"><input type="checkbox" data-act="cash-incl" data-st="${stage}" data-d="${x.d.id}" ${x.inc ? 'checked' : ''} ${dis}> Include in deposit total</label>` : ''}` : ''}</th>`).join('')}<th class="rs">Reset to</th></tr></thead><tbody>`;
     for (const v of C.denoms) {
-      html += `<tr><td class="dn">${denomLabel(v)}</td>${c.drawers.map(x => { const q = ((sd.drawers[x.d.id] || {}).q || {})[dk(v)]; return `<td>${x.use ? `<input type="number" inputmode="numeric" min="0" data-act="cash-q" data-st="${stage}" data-d="${x.d.id}" data-v="${dk(v)}" value="${q != null ? h(q) : ''}" ${dis}><small>${q ? money(num(q) * v) : ''}</small>` : '<span class="muted">–</span>'}</td>`; }).join('')}<td class="rs">${C.reset[dk(v)] || 0}</td></tr>`;
+      html += `<tr><td class="dn">${denomLabel(v)}</td>${shown.map(x => { const q = ((sd.drawers[x.d.id] || {}).q || {})[dk(v)]; return `<td>${x.use ? `<input type="number" inputmode="numeric" min="0" data-act="cash-q" data-st="${stage}" data-d="${x.d.id}" data-v="${dk(v)}" value="${q != null ? h(q) : ''}" ${dis}><small>${q ? money(num(q) * v) : ''}</small>` : '<span class="muted">–</span>'}</td>`; }).join('')}<td class="rs">${C.reset[dk(v)] || 0}</td></tr>`;
     }
     html += `</tbody><tfoot>
-      <tr><th>Total</th>${c.drawers.map(x => `<td><b>${x.use ? money(x.total) : ''}</b></td>`).join('')}<td></td></tr>
-      <tr><th>Set value</th>${c.drawers.map(x => `<td>${x.use ? money(x.d.set) : ''}</td>`).join('')}<td></td></tr>
-      <tr><th>Cash deposit</th>${c.drawers.map(x => `<td class="${x.use && x.counted && x.deposit < 0 ? 'neg' : ''}"><b>${x.use && x.counted ? money(x.deposit) : ''}</b></td>`).join('')}<td></td></tr></tfoot></table>`;
+      <tr><th>Total</th>${shown.map(x => `<td><b>${x.use ? money(x.total) : ''}</b></td>`).join('')}<td></td></tr>
+      <tr><th>Set value</th>${shown.map(x => `<td>${x.use ? money(x.d.set) : ''}</td>`).join('')}<td></td></tr>
+      <tr><th>Cash deposit</th>${shown.map(x => `<td class="${x.use && x.counted && x.deposit < 0 ? 'neg' : ''}"><b>${x.use && x.counted ? money(x.deposit) : ''}</b></td>`).join('')}<td></td></tr></tfoot></table>`;
     // reset guide
     if (stage !== 'start') {
-      html += `<div class="pull">${c.drawers.filter(x => x.use && x.counted).map(x => {
+      html += `<div class="pull">${shown.filter(x => x.use && x.counted).map(x => {
         const take = x.pull.filter(p => p.n > 0); const short = x.pull.filter(p => p.n < 0);
         return `<div><h4>${h(x.d.name)}: to reset to ${money(x.d.set)}</h4>${take.length ? `<p>Pull for the deposit: ${take.map(p => `<b>${p.n}</b> × ${denomLabel(p.v)}`).join(', ')}</p>` : '<p class="muted">Nothing to pull.</p>'}${short.length ? `<p class="warn-text">Short of reset: ${short.map(p => `${-p.n} × ${denomLabel(p.v)}`).join(', ')}. Make change from larger bills or petty cash.</p>` : ''}</div>`;
       }).join('')}</div>`;
@@ -112,6 +115,7 @@ window.Cash = (function () {
   function click(ctx, el) {
     const a = el.dataset.act; const st = el.dataset.st;
     if (a === 'cash-stage') { ctx.S.cashStage = st; return true; }
+    if (a === 'cash-drawer') { ctx.S.cashDrawer = el.dataset.d; return true; }
     if (!a.startsWith('cash-')) return false;
     const sd = stageData(ctx.day, st);
     if (a === 'cash-out-add') { sd.petty.out = sd.petty.out || []; sd.petty.out.push({ desc: '', amt: '' }); return true; }

@@ -17,7 +17,7 @@
   let day = LS.get('tp_day', null);
   const S = { role: null, person: null, tab: null, admin: false, adminTab: 'staff', adminList: 'bartender-closing', pickRole: null, open: {}, toastAt: 0 };
 
-  const ctx = () => ({ cfg, day, ro: !!(day && day.closed), person, S, toast });
+  const ctx = () => ({ cfg, day, ro: !!(day && day.closed), person, S, toast, phone: S.phone });
   function saveCfg(backup) { LS.set('tp_config', cfg); if (backup !== false) scheduleBackup(); }
   function saveDay() { day.updated = Date.now(); LS.set('tp_day', day); }
 
@@ -85,8 +85,11 @@
   }
 
   // ---------- render ----------
+  function deviceMode() { return LS.get('tp_device', 'auto'); }
+  function isPhone() { const m = deviceMode(); return m === 'phone' || (m === 'auto' && Math.min(screen.width, screen.height, window.innerWidth) < 600); }
   function render() {
     ensureDay();
+    S.phone = isPhone(); document.body.classList.toggle('phone', S.phone);
     const app = $('#app'); const y = window.scrollY;
     const ae = document.activeElement; const fk = ae && ae.dataset && (ae.dataset.act || ae.dataset.cfg) ? ['act', 'id', 'c', 'key', 'cfg', 'cfgn'].map(k => ae.dataset[k] ? `[data-${k}="${CSS.escape(ae.dataset[k])}"]` : '').join('') : null;
     app.innerHTML = header() + (S.admin ? adminView() : S.role ? roleView() : homeView());
@@ -100,11 +103,11 @@
     const dbx = DBX.connected();
     const pending = LS.get('tp_pending', []).length;
     return `<header class="top">
-      <div class="brand" data-act="home"><span class="logo">DBB</span><span><b>Taproom Checklist</b><small>${h(Report.longDate(day.date))}</small></span></div>
+      <div class="brand" data-act="home"><span class="logo">DBB</span><span><b>${S.phone ? 'Taproom' : 'Taproom Checklist'}</b><small>${h(S.phone ? Report.dateObj(day.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : Report.longDate(day.date))}</small></span></div>
       <div class="top-r">
         ${pending ? `<button class="chip warn" data-act="retry">${pending} report${pending > 1 ? 's' : ''} not uploaded. Retry</button>` : ''}
-        <span class="chip ${dbx ? 'ok' : 'off'}" title="Dropbox">${dbx ? 'Dropbox connected' : 'Dropbox not connected'}</span>
-        ${S.person ? `<button class="chip person" data-act="switch">${h(S.person)} · ${S.role === 'manager' ? 'Manager' : 'Bartender'} <u>Switch</u></button>` : ''}
+        ${S.phone ? `<span class="dot ${dbx ? 'ok' : 'off'}" title="${dbx ? 'Dropbox connected' : 'Dropbox not connected'}"></span>` : `<span class="chip ${dbx ? 'ok' : 'off'}" title="Dropbox">${dbx ? 'Dropbox connected' : 'Dropbox not connected'}</span>`}
+        ${S.person ? `<button class="chip person" data-act="switch">${h(S.phone ? S.person.split(' ')[0] : S.person)}${S.phone ? '' : ` · ${S.role === 'manager' ? 'Manager' : 'Bartender'}`} <u>Switch</u></button>` : ''}
         <button class="icon" data-act="admin" aria-label="Admin">⚙</button>
       </div></header>`;
   }
@@ -136,8 +139,8 @@
     const sc = scheduled(role);
     const t = [['opening', 'Opening'], ['closing', 'Closing']];
     t.push(['cash', 'Cash', day.cash && day.cash.end && day.cash.end.savedAt ? '✓' : '']);
-    if (role === 'manager') t.push(['review', 'Review bartender']);
-    t.push(['scheduled', role === 'manager' ? 'Weekly & orders' : 'Weekly', sc.count ? `${sc.done}/${sc.count}` : '']);
+    if (role === 'manager') t.push(['review', S.phone ? 'Review' : 'Review bartender']);
+    t.push(['scheduled', role === 'manager' && !S.phone ? 'Weekly & orders' : 'Weekly', sc.count ? `${sc.done}/${sc.count}` : '']);
     return t;
   }
   function roleView() {
@@ -316,6 +319,9 @@
         <label class="span2">Reports folder<input data-cfg="reportsPath" value="${h(cfg.reportsPath)}"></label>
         <p class="span2 muted">Reports save to <code>${h(cfg.reportsPath)}/2026/12-December/2026-12-07 Taproom Report.pdf</code> (and .xlsx).</p>
         <div class="span2 row">${dbx ? `<span class="chip ok">Connected</span><button class="btn" data-act="dbx-off">Disconnect</button><button class="btn" data-act="backup">Back up settings to Dropbox</button><button class="btn" data-act="restore">Restore settings from Dropbox</button>` : `<button class="btn primary" data-act="dbx-on" ${cfg.dropboxAppKey ? '' : 'disabled'}>Connect Dropbox</button>`}</div></section>
+        <section class="card grid2"><h3 class="span2">This device</h3>
+        <label>Screen layout<select data-act="device"><option value="auto" ${deviceMode() === 'auto' ? 'selected' : ''}>Automatic (${isPhone() ? 'phone' : 'tablet'} detected)</option><option value="phone" ${deviceMode() === 'phone' ? 'selected' : ''}>Phone (e.g. Galaxy A21)</option><option value="tablet" ${deviceMode() === 'tablet' ? 'selected' : ''}>Tablet</option></select></label>
+        <p class="muted">Only changes this device. Other phones and tablets keep their own setting.</p></section>
         <section class="card grid2"><h3 class="span2">Checklist</h3>
         <label>New day starts at (hour, 0–23)<input type="number" min="0" max="12" data-cfgn="dayCutoffHour" value="${cfg.dayCutoffHour}"></label>
         <label>Warn about certifications (days ahead)<input type="number" data-cfgn="certWarnDays" value="${cfg.certWarnDays}"></label>
@@ -358,6 +364,7 @@
     const a = el.dataset.act; const id = el.dataset.id;
     if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') return;
     if (a === 'cash-stage') { S.cashStage = el.dataset.st; window.scrollTo(0, 0); render(); return; }
+    if (a === 'cash-drawer') { S.cashDrawer = el.dataset.d; render(); return; }
     if (a.startsWith('cash-')) { if (!canEdit()) return; if (Cash.click(ctx(), el)) { saveDay(); render(); } return; }
     if (a === 'gocash') { S.tab = 'cash'; S.cashStage = el.dataset.st; window.scrollTo(0, 0); render(); return; }
     switch (a) {
@@ -456,6 +463,7 @@
     }
     else if (a === 'role') { const p = cfg.staff[Number(el.dataset.i)]; p.roles = p.roles || []; const r = el.dataset.role; if (el.checked) { if (!p.roles.includes(r)) p.roles.push(r); } else p.roles = p.roles.filter(x => x !== r); saveCfg(); }
     else if (a === 'alist') { S.adminList = el.value; render(); }
+    else if (a === 'device') { LS.set('tp_device', el.value); render(); }
     else if (a === 'pkind') { const p = cfg.periodic[Number(el.dataset.i)]; p.schedule = el.value === 'weekly' ? { kind: 'weekly', days: [2] } : { kind: 'monthly', dow: 1 }; saveCfg(); render(); }
     else if (a === 'pday') { const p = cfg.periodic[Number(el.dataset.i)]; const d = Number(el.dataset.d); p.schedule.days = (p.schedule.days || []).filter(x => x !== d); if (el.checked) p.schedule.days.push(d); p.schedule.days.sort(); saveCfg(); }
     else if (a === 'pdow') { cfg.periodic[Number(el.dataset.i)].schedule.dow = Number(el.value); saveCfg(); }
@@ -590,5 +598,6 @@
     }
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   })();
+  let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (isPhone() !== S.phone && !document.querySelector('.modal-bg')) render(); }, 300); });
   window.addEventListener('online', () => { if (DBX.connected() && LS.get('tp_pending', []).length) retryPending(); });
 })();
