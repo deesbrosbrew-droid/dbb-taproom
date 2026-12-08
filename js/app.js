@@ -245,7 +245,7 @@
           <h4>Certifications</h4>${(p.certs || []).map((c, j) => {
             const d = c.expires ? Math.round((Report.dateObj(c.expires) - Report.dateObj(businessDate())) / 86400000) : null;
             const st = d === null ? '' : d < 0 ? '<em class="bad">Expired</em>' : d <= cfg.certWarnDays ? `<em class="warn">Expires in ${d} days</em>` : '<em class="ok">Current</em>';
-            return `<div class="row"><select data-cfg="staff.${i}.certs.${j}.type">${['ServSafe Alcohol', 'ServSafe Food Handler', 'Other'].map(o => `<option ${c.type === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
+            return `<div class="row"><select data-cfg="staff.${i}.certs.${j}.type">${['ServSafe Alcohol', 'ServSafe Food Handler', 'ServSafe Manager', 'Other'].map(o => `<option ${c.type === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
               <label>Expires <input type="date" data-cfg="staff.${i}.certs.${j}.expires" value="${h(c.expires || '')}"></label>${st}
               <button class="btn small ghost" data-act="del" data-path="staff.${i}.certs" data-i="${j}">Remove</button></div>`;
           }).join('')}<button class="btn small" data-act="cert-add" data-i="${i}">Add certification</button></section>`;
