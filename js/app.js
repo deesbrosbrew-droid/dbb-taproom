@@ -5,6 +5,7 @@
   const tm = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const uid = p => (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
+  const APP_VERSION = '2026-12-08b';
   const DOW = Report.DOW;
   const LIST_TITLE = { 'bartender-opening': 'Opening', 'bartender-closing': 'Closing', 'manager-opening': 'Opening', 'manager-closing': 'Closing' };
 
@@ -321,7 +322,7 @@
         <div class="span2 row">${dbx ? `<span class="chip ok">Connected</span><button class="btn" data-act="dbx-off">Disconnect</button><button class="btn" data-act="backup">Back up settings to Dropbox</button><button class="btn" data-act="restore">Restore settings from Dropbox</button>` : `<button class="btn primary" data-act="dbx-on" ${cfg.dropboxAppKey ? '' : 'disabled'}>Connect Dropbox</button>`}</div></section>
         <section class="card grid2"><h3 class="span2">This device</h3>
         <label>Screen layout<select data-act="device"><option value="auto" ${deviceMode() === 'auto' ? 'selected' : ''}>Automatic (${isPhone() ? 'phone' : 'tablet'} detected)</option><option value="phone" ${deviceMode() === 'phone' ? 'selected' : ''}>Phone (e.g. Galaxy A21)</option><option value="tablet" ${deviceMode() === 'tablet' ? 'selected' : ''}>Tablet</option></select></label>
-        <p class="muted">Only changes this device. Other phones and tablets keep their own setting.</p></section>
+        <p class="muted">Only changes this device. Other phones and tablets keep their own setting.</p><p class="muted span2">App version: <b>${APP_VERSION}</b></p></section>
         <section class="card grid2"><h3 class="span2">Checklist</h3>
         <label>New day starts at (hour, 0–23)<input type="number" min="0" max="12" data-cfgn="dayCutoffHour" value="${cfg.dayCutoffHour}"></label>
         <label>Warn about certifications (days ahead)<input type="number" data-cfgn="certWarnDays" value="${cfg.certWarnDays}"></label>
@@ -596,7 +597,12 @@
       catch (err) { toast(err.message, true); }
       if (DBX.connected() && LS.get('tp_pending', []).length && navigator.onLine) retryPending();
     }
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      // Pick up new versions right away: check on every open and reload once when a new version takes over.
+      const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded && !document.querySelector('.modal-bg')) { reloaded = true; location.reload(); } });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { r.update(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update(); }); }).catch(() => {});
+    }
   })();
   let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (isPhone() !== S.phone && !document.querySelector('.modal-bg')) render(); }, 300); });
   window.addEventListener('online', () => { if (DBX.connected() && LS.get('tp_pending', []).length) retryPending(); });
