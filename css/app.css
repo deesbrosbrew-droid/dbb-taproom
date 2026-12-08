@@ -188,3 +188,4 @@ em.bad{color:var(--red);font-weight:700;font-style:normal}em.warn{color:var(--wa
 .notes{display:block;font-weight:600}
 .golink{display:block;color:var(--amber);font-weight:700;font-size:.9rem;margin-top:3px}
 @media (max-width:760px){.grid3,.pgrid{grid-template-columns:1fr 1fr}.ctable input{width:64px}}
+.grid3.three{grid-template-columns:repeat(3,1fr)}

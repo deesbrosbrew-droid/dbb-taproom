@@ -522,7 +522,7 @@
       if (d.cash && Object.keys(d.cash).length) {
         setP('Uploading the cash drawer report…'); const cx = Cash.xlsx(cfg, d); const nm = `${d.date.replace(/-/g, '.')} - Daily Cash Drawer Report.xlsx`;
         await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'pdf').replace(/[^/]+$/, nm), cx);
-        if (cfg.cash.extraPath && cfg.cash.extraPath.trim()) await DBX.upload(cfg.dropboxAppKey, cfg.cash.extraPath.trim().replace(/\/+$/, '') + '/' + nm, cx);
+        if (cfg.cash.extraPath && cfg.cash.extraPath.trim() && !(d.cashCopied)) { setP('Copying the cash report to Ben\'s folder…'); await DBX.upload(cfg.dropboxAppKey, cfg.cash.extraPath.trim().replace(/\/+$/, '') + '/' + nm, cx, true); d.cashCopied = true; if (day && day.date === d.date) { day.cashCopied = true; saveDay(); } LS.set('tp_history', LS.get('tp_history', []).map(x => x.date === d.date ? Object.assign(x, { cashCopied: true }) : x)); }
       }
       setP('Saving the day\'s data…'); await DBX.upload(cfg.dropboxAppKey, appPath(`days/${d.date}.json`), new Blob([JSON.stringify(d)], { type: 'application/json' }));
       LS.set('tp_pending', LS.get('tp_pending', []).filter(x => x !== d.date));
@@ -581,6 +581,7 @@
     for (const k of Object.keys(SEED)) if (cfg[k] === undefined) cfg[k] = clone(SEED[k]);
     if (!cfg.cash) cfg.cash = clone(Cash.DEFAULTS);
     if ((cfg.version || 1) < 2) migrateV2();
+    if ((cfg.version || 1) < 3) { if (!cfg.cash.extraPath) cfg.cash.extraPath = Cash.DEFAULTS.extraPath; cfg.version = 3; saveCfg(false); }
     saveCfg(false); ensureDay(); render();
     if (cfg.dropboxAppKey) {
       try { if (await DBX.handleRedirect(cfg.dropboxAppKey.trim())) { toast('Dropbox connected'); S.admin = true; S.adminTab = 'settings'; render(); backupNow().catch(() => {}); } }

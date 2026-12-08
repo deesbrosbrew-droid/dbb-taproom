@@ -15,7 +15,7 @@ window.Cash = (function () {
     drawers: [{ id: 'd1', name: 'Drawer #1', set: 200 }, { id: 'd2', name: 'Drawer #2', set: 200 }, { id: 'bt', name: 'Beer Tent', set: 200, optional: true }],
     rolls: [['$0.01 roll', 0.5], ['$0.05 roll', 2], ['$0.10 roll', 5], ['$0.25 roll', 10]],
     pettySet: 1400,
-    extraPath: '',
+    extraPath: "/BEN's FOLDER/~Sales and Payroll Posting/~Petty Cash - Cash On Hand",
   };
 
   function stageData(day, st) {
@@ -23,6 +23,7 @@ window.Cash = (function () {
     return day.cash[st] = day.cash[st] || { drawers: {}, petty: { q: {}, rolls: {}, out: [] }, arryved: '', bonus: '', notes: '' };
   }
   function used(cfg, sd, d) { const e = sd.drawers[d.id]; return d.optional ? !!(e && e.use) : true; }
+  function incl(cfg, sd, d) { const e = sd.drawers[d.id]; return used(cfg, sd, d) && !(e && e.incl === false); }
   function calc(cfg, sd) {
     const C = cfg.cash; const out = { drawers: [], totalDeposit: 0 };
     for (const d of C.drawers) {
@@ -32,8 +33,9 @@ window.Cash = (function () {
       const counted = C.denoms.some(v => q[dk(v)] !== undefined && q[dk(v)] !== '');
       const deposit = r2(total - d.set);
       const pull = C.denoms.map(v => ({ v, n: num(q[dk(v)]) - (C.reset[dk(v)] || 0) }));
-      out.drawers.push({ d, use, counted, total, deposit, pull });
-      if (use && counted) out.totalDeposit = r2(out.totalDeposit + deposit);
+      const inc = incl(cfg, sd, d);
+      out.drawers.push({ d, use, inc, counted, total, deposit, pull });
+      if (inc && counted) out.totalDeposit = r2(out.totalDeposit + deposit);
     }
     out.arryved = sd.arryved === '' || sd.arryved == null ? null : num(sd.arryved);
     out.overShort = out.arryved === null ? null : r2(out.totalDeposit - out.arryved);
@@ -55,7 +57,7 @@ window.Cash = (function () {
     html += `<div class="list-head"><h1>${STAGES.find(s => s[0] === stage)[1]}: cash drawer count</h1><span></span><span>${sd.savedAt ? `Saved by <b>${h(sd.by)}</b> ${new Date(sd.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not saved yet'}</span></div>`;
     html += `<p class="muted">${stage === 'start' ? 'Verify each drawer is reset to its set amount and petty cash is at its set value.' : 'Close every tab first and confirm none are open on the Arryved Sales Summary. Count each drawer starting with pennies, then enter the Arryved cash sales.'}</p>`;
     // drawers table
-    html += `<section class="card cash"><table class="ctable"><thead><tr><th>Value</th>${c.drawers.map(x => `<th>${h(x.d.name)}${x.d.optional ? `<label class="ck small"><input type="checkbox" data-act="cash-use" data-st="${stage}" data-d="${x.d.id}" ${x.use ? 'checked' : ''} ${dis}> Used today</label>` : ''}</th>`).join('')}<th class="rs">Reset to</th></tr></thead><tbody>`;
+    html += `<section class="card cash"><table class="ctable"><thead><tr><th>Value</th>${c.drawers.map(x => `<th>${h(x.d.name)}${x.d.optional ? `<label class="ck small"><input type="checkbox" data-act="cash-use" data-st="${stage}" data-d="${x.d.id}" ${x.use ? 'checked' : ''} ${dis}> Used today</label>${x.use ? `<label class="ck small"><input type="checkbox" data-act="cash-incl" data-st="${stage}" data-d="${x.d.id}" ${x.inc ? 'checked' : ''} ${dis}> Include in deposit total</label>` : ''}` : ''}</th>`).join('')}<th class="rs">Reset to</th></tr></thead><tbody>`;
     for (const v of C.denoms) {
       html += `<tr><td class="dn">${denomLabel(v)}</td>${c.drawers.map(x => { const q = ((sd.drawers[x.d.id] || {}).q || {})[dk(v)]; return `<td>${x.use ? `<input type="number" inputmode="numeric" min="0" data-act="cash-q" data-st="${stage}" data-d="${x.d.id}" data-v="${dk(v)}" value="${q != null ? h(q) : ''}" ${dis}><small>${q ? money(num(q) * v) : ''}</small>` : '<span class="muted">–</span>'}</td>`; }).join('')}<td class="rs">${C.reset[dk(v)] || 0}</td></tr>`;
     }
@@ -74,11 +76,10 @@ window.Cash = (function () {
     // sales
     if (stage !== 'start') {
       const os = c.overShort;
-      html += `<section class="card cash grid3">
+      html += `<section class="card cash grid3 three">
         <label>Arryved cash sales<input type="number" inputmode="decimal" step="0.01" data-act="cash-f" data-st="${stage}" data-f="arryved" value="${h(sd.arryved)}" ${dis}></label>
-        <div class="stat"><span>Total cash deposit</span><b>${money(c.totalDeposit)}</b></div>
-        <div class="stat ${os === null ? '' : os === 0 ? 'good' : 'bad'}"><span>Over / short</span><b>${os === null ? 'Enter Arryved sales' : money(os)}</b></div>
-        <label>Bonus cards<input type="text" data-act="cash-f" data-st="${stage}" data-f="bonus" value="${h(sd.bonus)}" ${dis}></label></section>`;
+        <div class="stat"><span>Total cash deposit${c.drawers.some(x => x.use && !x.inc) ? ` (without ${c.drawers.filter(x => x.use && !x.inc).map(x => h(x.d.name)).join(', ')})` : ''}</span><b>${money(c.totalDeposit)}</b></div>
+        <div class="stat ${os === null ? '' : os === 0 ? 'good' : 'bad'}"><span>Over / short</span><b>${os === null ? 'Enter Arryved sales' : money(os)}</b></div></section>`;
     }
     // petty cash
     const P = sd.petty || { q: {}, rolls: {}, out: [] };
@@ -99,6 +100,7 @@ window.Cash = (function () {
     const sd = stageData(ctx.day, el.dataset.st);
     if (a === 'cash-q') { const d = sd.drawers[el.dataset.d] = sd.drawers[el.dataset.d] || { q: {} }; d.q = d.q || {}; d.q[el.dataset.v] = el.value === '' ? '' : Number(el.value); }
     else if (a === 'cash-use') { const d = sd.drawers[el.dataset.d] = sd.drawers[el.dataset.d] || { q: {} }; d.use = el.checked; }
+    else if (a === 'cash-incl') { const d = sd.drawers[el.dataset.d] = sd.drawers[el.dataset.d] || { q: {} }; d.incl = el.checked; }
     else if (a === 'cash-f') sd[el.dataset.f] = el.value;
     else if (a === 'cash-roll') { sd.petty.rolls = sd.petty.rolls || {}; sd.petty.rolls[el.dataset.n] = el.value === '' ? '' : Number(el.value); }
     else if (a === 'cash-pq') { sd.petty.q = sd.petty.q || {}; sd.petty.q[el.dataset.v] = el.value === '' ? '' : Number(el.value); }
@@ -171,11 +173,11 @@ window.Cash = (function () {
       const setRow = []; const depRow = [];
       C.drawers.forEach((d, j) => { setRow.push(B(`${d.name} Set Value`), used(cfg, sd, d) ? d.set : 0, ''); const cd = calc(cfg, sd).drawers[j]; depRow.push(B('Cash Deposit'), { f: `${col(j * 3 + 2)}${tr}-${col(j * 3 + 1)}${tr + 1}`, v: cd.use ? cd.deposit : 0 }, ''); });
       rows.push(setRow); rows.push(depRow);
-      const c = calc(cfg, sd); const depCells = C.drawers.map((d, j) => `${col(j * 3 + 1)}${tr + 2}`).join('+');
+      const c = calc(cfg, sd); const depCells = C.drawers.map((d, j) => incl(cfg, sd, d) ? `${col(j * 3 + 1)}${tr + 2}` : null).filter(Boolean).join('+') || '0';
       rows.push([]);
       rows.push([B('Arryved Cash Sales'), c.arryved === null ? '' : c.arryved]);
       const ar = rows.length;
-      rows.push([B('Total Cash Deposit'), { f: depCells, v: c.totalDeposit }, '', B('Bonus Cards:'), sd.bonus || '']);
+      rows.push([B('Total Cash Deposit'), { f: depCells, v: c.totalDeposit }, '', C.drawers.filter(d => used(cfg, sd, d) && !incl(cfg, sd, d)).map(d => `${d.name} not included`).join(', ')]);
       rows.push([B('Over/Short'), { f: `B${ar + 1}-B${ar}`, v: c.overShort || 0 }]);
       rows.push([]);
       rows.push([B('Petty Cash')]);

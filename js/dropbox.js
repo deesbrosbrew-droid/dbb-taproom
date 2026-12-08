@@ -62,10 +62,10 @@ window.DBX = (function () {
   // Dropbox-API-Arg must be plain ASCII
   const argHeader = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4));
 
-  async function upload(appKey, path, blob) {
+  async function upload(appKey, path, blob, keepExisting) {
     const r = await fetch('https://content.dropboxapi.com/2/files/upload', {
       method: 'POST',
-      headers: Object.assign({ Authorization: 'Bearer ' + await token(appKey), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': argHeader({ path, mode: 'overwrite', mute: true }) }, await rootHeader(appKey)),
+      headers: Object.assign({ Authorization: 'Bearer ' + await token(appKey), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': argHeader(keepExisting ? { path, mode: 'add', autorename: true, mute: true } : { path, mode: 'overwrite', mute: true }) }, await rootHeader(appKey)),
       body: blob,
     });
     if (!r.ok) throw new Error('Upload failed (' + r.status + '): ' + await r.text());

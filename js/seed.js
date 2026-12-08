@@ -229,7 +229,7 @@ window.SEED = (function () {
   ];
 
   return {
-    version: 2,
+    version: 3,
     businessName: 'Dees Brothers Brewery',
     pin: '1234',
     dayCutoffHour: 4,
