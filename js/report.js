@@ -37,6 +37,7 @@ window.Report = (function () {
   }
   function itemComplete(cfg, day, it) {
     const r = (day.readings || {})[it.id] || {};
+    if (it.type === 'cash') return !!(((day.cash || {})[it.stage] || {}).savedAt);
     if (it.type === 'temps') return cfg.coolers.every(c => coolerStatus(c, (r[c.id] || {}).v) !== 'missing');
     if (it.type === 'co2') return r.v !== undefined && r.v !== '' && (r.safe === true || r.safe === false);
     if (it.type === 'sanitizer') return r.v !== undefined && r.v !== '' && !!r.time;
@@ -88,6 +89,7 @@ window.Report = (function () {
       return { s, val, low, vendor: vend ? vend.name : '', by: own ? own.by : '', at: own ? own.at : null };
     });
     f.batches = batches(day, lists);
+    const cashSum = window.Cash ? Cash.summary(cfg, day) : { rows: [], flags: [] }; f.cash = cashSum.flags;
     const periodic = periodicFor(cfg, day.date).map(p => ({ p, c: (day.periodic || {})[p.id] }));
     const vendorTasks = vendorTasksFor(cfg, day).map(t => ({ t, c: (day.vendor || {})[t.key] }));
     periodic.forEach(x => { if (!x.c) f.unchecked.push(`Weekly/Monthly (${x.p.role}): ${x.p.text}`); });
@@ -98,7 +100,7 @@ window.Report = (function () {
       if (!c.expires) continue; const days = Math.round((dateObj(c.expires) - today) / 86400000);
       if (days < 0) certs.push(`${p.name}: ${c.type} EXPIRED ${c.expires}`); else if (days <= (cfg.certWarnDays || 60)) certs.push(`${p.name}: ${c.type} expires ${c.expires} (${days} days)`);
     }
-    return { cfg, day, lists, f, readingRows, stockRows, periodic, vendorTasks, certs, itemComplete: it => itemComplete(cfg, day, it) };
+    return { cfg, day, lists, f, cashRows: cashSum.rows, readingRows, stockRows, periodic, vendorTasks, certs, itemComplete: it => itemComplete(cfg, day, it) };
   }
 
   function pdf(m) {
@@ -110,7 +112,7 @@ window.Report = (function () {
 
     D.heading('Needs attention');
     const groups = [
-      ['Missing required entries', f.missing], ['Out-of-range readings', f.range], ['Low stock (at or below re-order point)', f.low],
+      ['Missing required entries', f.missing], ['Out-of-range readings', f.range], ['Cash', f.cash], ['Low stock (at or below re-order point)', f.low],
       ['Bartender areas not initialed by a manager', f.unsigned],
       ['Bartender tasks not confirmed by a manager', f.unconfirmed],
       ['Checked off in a batch (6+ items within 2 minutes)', f.batches.map(b => `${b.by}: ${b.count} items between ${tm(b.from)} and ${tm(b.to)} (${b.list})`)],
@@ -132,6 +134,11 @@ window.Report = (function () {
     for (const l of m.lists) for (const s of l.sections) for (const it of s.items) { const n = (day.notes || {})[it.id]; if (n) itemNotes.push([`${l.title}: ${it.text}`, n]); }
     if (tRows.length || itemNotes.length) { D.heading('Notes'); D.table([{ label: 'Topic', w: 190 }, { label: 'Note', w: 342 }], [...tRows, ...itemNotes]); }
 
+    if (m.cashRows.length) {
+      D.heading('Cash drawers');
+      D.table([{ label: 'Count', w: 90 }, { label: 'Item', w: 150 }, { label: 'Counted', w: 100 }, { label: 'Deposit', w: 100 }, { label: 'Over / short', w: 92 }], m.cashRows,
+        (i, r) => (r[4] && r[4] !== '$0.00' ? { colColor: [null, null, null, null, RED] } : {}), 9);
+    }
     D.heading('Readings');
     D.table([{ label: 'When', w: 62 }, { label: 'Reading', w: 140 }, { label: 'Value', w: 70 }, { label: 'Status', w: 90 }, { label: 'By', w: 110 }, { label: 'Time', w: 60 }], m.readingRows,
       (i, r) => (/MISSING|WARM|COLD|NOT SAFE/.test(r[3]) ? { colColor: [null, null, null, RED] } : {}));
@@ -184,7 +191,7 @@ window.Report = (function () {
     const { day, f } = m; const H = v => ({ v, s: 1 }); const R = v => ({ v, s: 2 });
     const sum = [[H('Taproom nightly report'), H(day.date)], ['Closed', day.closed ? new Date(day.closed.at).toLocaleString() + ' by ' + day.closed.by : ''], []];
     const add = (t, arr) => { if (!arr.length) return; sum.push([{ v: `${t} (${arr.length})`, s: 3 }]); arr.forEach(x => sum.push(['', R(x)])); sum.push([]); };
-    add('Missing required entries', f.missing); add('Out-of-range readings', f.range); add('Low stock', f.low);
+    add('Missing required entries', f.missing); add('Out-of-range readings', f.range); add('Cash', f.cash); add('Low stock', f.low);
     add('Bartender areas not initialed by a manager', f.unsigned);
     add('Bartender tasks not confirmed by a manager', f.unconfirmed);
     add('Checked off in a batch', f.batches.map(b => `${b.by}: ${b.count} items ${tm(b.from)}–${tm(b.to)} (${b.list})`));

@@ -17,6 +17,7 @@
   let day = LS.get('tp_day', null);
   const S = { role: null, person: null, tab: null, admin: false, adminTab: 'staff', adminList: 'bartender-closing', pickRole: null, open: {}, toastAt: 0 };
 
+  const ctx = () => ({ cfg, day, ro: !!(day && day.closed), person, S, toast });
   function saveCfg(backup) { LS.set('tp_config', cfg); if (backup !== false) scheduleBackup(); }
   function saveDay() { day.updated = Date.now(); LS.set('tp_day', day); }
 
@@ -134,6 +135,7 @@
   function tabsFor(role) {
     const sc = scheduled(role);
     const t = [['opening', 'Opening'], ['closing', 'Closing']];
+    t.push(['cash', 'Cash', day.cash && day.cash.end && day.cash.end.savedAt ? '✓' : '']);
     if (role === 'manager') t.push(['review', 'Review bartender']);
     t.push(['scheduled', role === 'manager' ? 'Weekly & orders' : 'Weekly', sc.count ? `${sc.done}/${sc.count}` : '']);
     return t;
@@ -144,6 +146,7 @@
     let html = `<nav class="tabs">${tabs.map(([k, l, b]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${l}${b ? ` <em>${b}</em>` : ''}</button>`).join('')}</nav><main>`;
     if (day.closed) html += `<div class="banner ok">This checklist is closed and saved. Changes now won't be in tonight's report.</div>`;
     if (S.tab === 'opening' || S.tab === 'closing') html += listView(`${S.role}-${S.tab}`, false);
+    else if (S.tab === 'cash') html += Cash.view(ctx(), S.cashStage || (S.cashStage = Cash.defaultStage(day)));
     else if (S.tab === 'review') html += reviewView();
     else html += scheduledView();
     if (S.role === 'manager' && S.tab === 'closing' && !day.closed) html += `<div class="close-box"><p>When every area is done and initialed:</p><button class="btn big primary" data-act="close-day">Close &amp; Save Report</button><p class="muted">Builds the PDF and spreadsheet and saves them to Dropbox.</p></div>`;
@@ -204,6 +207,10 @@
       return `<li class="${cls} block"><div class="txt">${h(it.text)}</div><textarea rows="2" data-act="text" data-key="${h(it.key)}" ${ro ? 'disabled' : ''} placeholder="Type here">${h(day.text[it.key] || '')}</textarea></li>`;
     }
     if (it.type === 'stock') return `<li class="item block"><div class="txt">${h(it.text)}</div>${stockView(ro)}</li>`;
+    if (it.type === 'cash') {
+      const sd = (day.cash || {})[it.stage] || {};
+      return `<li class="${cls} ${sd.savedAt ? 'done' : ''}"><button class="check" data-act="gocash" data-st="${it.stage}"><span>${sd.savedAt ? '✓' : ''}</span></button><div class="txt" data-act="gocash" data-st="${it.stage}">${h(it.text)}${sd.savedAt ? `<span class="stamp">✓ Count saved by ${h(sd.by)} · ${tm(sd.savedAt)}</span>` : `<span class="golink">Open the Cash tab →</span>`}</div>${noteBtn}</li>`;
+    }
     const drawer = it.type === 'drawer' ? `<details class="drawer"><summary>Drawer setup: $200</summary><table>${cfg.drawer.map(([n, c, v]) => `<tr><td>${h(n)}</td><td>${c}</td><td>$${(c * v).toFixed(2)}</td></tr>`).join('')}<tr><th>Total</th><th></th><th>$${cfg.drawer.reduce((a, [, c, v]) => a + c * v, 0).toFixed(2)}</th></tr></table></details>` : '';
     return `<li class="${cls} ${c ? 'done' : ''}"><button class="check" data-act="check" data-id="${it.id}" ${ro ? 'disabled' : ''} aria-label="Check off"><span>${c ? '✓' : ''}</span></button><div class="txt" data-act="check" data-id="${ro ? '' : it.id}">${it.highlight ? '<span class="hl-tag">Health code</span>' : ''}${h(it.text)}${stamp(c)}${drawer}${noteHtml}</div>${noteBtn}</li>`;
   }
@@ -234,7 +241,7 @@
   }
 
   // ---------- admin ----------
-  const ADMIN_TABS = [['staff', 'Staff'], ['lists', 'Checklists'], ['stock', 'Stock'], ['vendors', 'Vendors'], ['schedule', 'Weekly/Monthly'], ['coolers', 'Coolers'], ['settings', 'Settings'], ['history', 'History']];
+  const ADMIN_TABS = [['staff', 'Staff'], ['lists', 'Checklists'], ['stock', 'Stock'], ['vendors', 'Vendors'], ['schedule', 'Weekly/Monthly'], ['coolers', 'Coolers'], ['cash', 'Cash drawers'], ['settings', 'Settings'], ['history', 'History']];
   const dowSel = (v, attrs) => `<select ${attrs}><option value="">Not set</option>${DOW.map((d, i) => `<option value="${i}" ${v !== null && v !== '' && Number(v) === i ? 'selected' : ''}>${d}</option>`).join('')}</select>`;
   function adminView() {
     let html = `<nav class="tabs admin">${ADMIN_TABS.map(([k, l]) => `<button class="${S.adminTab === k ? 'on' : ''}" data-act="atab" data-tab="${k}">${l}</button>`).join('')}<button data-act="admin-exit" class="exit">Done</button></nav><main class="admin">`;
@@ -316,6 +323,14 @@
         <div class="span2 row"><button class="btn" data-act="export">Download settings file</button><label class="btn">Load settings file<input type="file" accept=".json" data-act="import" hidden></label></div></section>
         <section class="card"><h3>Today's checklist</h3><p class="muted">Business date: ${h(day.date)}${day.closed ? ' (closed)' : ''}</p>
         <div class="row"><button class="btn" data-act="preview">Preview tonight's report</button><button class="btn danger" data-act="reset-day">Start a fresh checklist for today</button></div></section>`;
+    } else if (T === 'cash') {
+      const C = cfg.cash;
+      html += `<h1>Cash drawers</h1><section class="card grid2">
+        ${C.drawers.map((d, i) => `<label>${h(d.name)} set value ($)<input type="number" step="1" data-cfgn="cash.drawers.${i}.set" value="${d.set}"></label>`).join('')}
+        <label>Petty cash set value ($)<input type="number" step="1" data-cfgn="cash.pettySet" value="${C.pettySet}"></label>
+        <label class="span2">Also save the cash report to this Dropbox folder (optional)<input data-cfg="cash.extraPath" value="${h(C.extraPath || '')}" placeholder="/BEN's FOLDER/~Sales and Payroll Posting/~Petty Cash - Cash On Hand"></label></section>
+        <section class="card"><h3>Drawer reset quantities</h3><p class="muted">How many of each the drawer should hold after it's reset. The app uses this to tell staff what to pull for the deposit.</p>
+        <table class="etable"><tr>${C.denoms.map(v => `<th>${v < 1 ? Math.round(v * 100) + '¢' : '$' + v}</th>`).join('')}<th>Total</th></tr><tr>${C.denoms.map(v => `<td><input type="number" min="0" data-cfgn="cash.reset.${String(v).replace('.', '_')}" value="${C.reset[String(v)] || 0}" style="width:60px"></td>`).join('')}<td><b>$${C.denoms.reduce((a, v) => a + v * (C.reset[String(v)] || 0), 0).toFixed(2)}</b></td></tr></table></section>`;
     } else if (T === 'history') {
       const hist = LS.get('tp_history', []); const pend = LS.get('tp_pending', []);
       html += `<h1>History</h1><p class="muted">The last 30 closed checklists are kept on this tablet. You can download the reports again here.</p>`;
@@ -327,7 +342,7 @@
 
   // ---------- cfg path helpers ----------
   function getPath(path) { return path.split('.').reduce((o, k) => o[k], cfg); }
-  function setPath(path, v) { const ks = path.split('.'); const last = ks.pop(); ks.reduce((o, k) => o[k], cfg)[last] = v; saveCfg(); }
+  function setPath(path, v) { const ks = path.split('.').map(k => k.replace(/_/g, '.')); const last = ks.pop(); ks.reduce((o, k) => o[k], cfg)[last] = v; saveCfg(); }
 
   // ---------- actions ----------
   function person() { return S.person || 'Unknown'; }
@@ -342,6 +357,9 @@
     const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
     const a = el.dataset.act; const id = el.dataset.id;
     if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') return;
+    if (a === 'cash-stage') { S.cashStage = el.dataset.st; window.scrollTo(0, 0); render(); return; }
+    if (a.startsWith('cash-')) { if (!canEdit()) return; if (Cash.click(ctx(), el)) { saveDay(); render(); } return; }
+    if (a === 'gocash') { S.tab = 'cash'; S.cashStage = el.dataset.st; window.scrollTo(0, 0); render(); return; }
     switch (a) {
       case 'home': if (!S.admin) { S.role = null; S.person = null; S.pickRole = null; S.tab = null; } render(); break;
       case 'pick': S.pickRole = el.dataset.role; render(); break;
@@ -422,6 +440,7 @@
   }
   function onChange(e) {
     const el = e.target; const a = el.dataset.act;
+    if (a && a.startsWith('cash-') && a !== 'cash-stage') { if (!canEdit()) { render(); return; } if (Cash.change(ctx(), el)) { saveDay(); renderSoon(); } return; }
     if (el.dataset.cfg) { setPath(el.dataset.cfg, el.dataset.cfg === 'dropboxAppKey' ? el.value.trim() : el.value); if (el.tagName === 'SELECT' || el.type === 'date' || ['dropboxAppKey', 'reportsPath'].includes(el.dataset.cfg)) render(); return; }
     if (el.dataset.cfgn) { setPath(el.dataset.cfgn, el.value === '' ? null : Number(el.value)); return; }
     if (el.dataset.cfgd) { setPath(el.dataset.cfgd, el.value === '' ? null : Number(el.value)); return; }
@@ -470,7 +489,7 @@
     const item = (t, arr, cls) => arr.length ? `<details ${cls === 'bad' ? 'open' : ''}><summary class="${cls}">${t}: ${arr.length}</summary><ul>${arr.slice(0, 40).map(x => `<li>${h(x)}</li>`).join('')}${arr.length > 40 ? `<li>…and ${arr.length - 40} more</li>` : ''}</ul></details>` : '';
     const barts = staffFor('bartender');
     modal(`<h2>Close &amp; Save Report</h2>
-      <div class="summary">${item('Missing required entries', f.missing, 'bad')}${item('Out-of-range readings', f.range, 'bad')}${item('Low stock', f.low, 'warn')}${item('Bartender areas not initialed by a manager', f.unsigned, 'warn')}${item('Bartender tasks not confirmed by a manager', f.unconfirmed, 'warn')}${item('Tasks not checked off', f.unchecked, 'warn')}
+      <div class="summary">${item('Missing required entries', f.missing, 'bad')}${item('Out-of-range readings', f.range, 'bad')}${item('Low stock', f.low, 'warn')}${item('Bartender areas not initialed by a manager', f.unsigned, 'warn')}${item('Bartender tasks not confirmed by a manager', f.unconfirmed, 'warn')}${item('Cash', f.cash, 'bad')}${item('Tasks not checked off', f.unchecked, 'warn')}
       ${!f.missing.length && !f.range.length && !f.unchecked.length ? '<p class="ok-text">Everything is checked off and every reading is in.</p>' : '<p class="muted">You can still close. Anything missing is flagged on the report.</p>'}</div>
       <div class="sigs"><div><label>Closing bartender <select id="sb">${barts.map(p => `<option>${h(p.name)}</option>`).join('')}<option value="">Other / none</option></select></label><canvas id="padB"></canvas><button class="btn small ghost" id="clrB">Clear</button></div>
       <div><label>Manager: <b>${h(person())}</b></label><canvas id="padM"></canvas><button class="btn small ghost" id="clrM">Clear</button></div></div>
@@ -500,6 +519,11 @@
       if (!DBX.connected() || !cfg.dropboxAppKey) throw new Error('Dropbox is not connected on this tablet');
       setP('Uploading the PDF to Dropbox…'); await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'pdf'), pdf);
       setP('Uploading the spreadsheet…'); await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'xlsx'), xlsx);
+      if (d.cash && Object.keys(d.cash).length) {
+        setP('Uploading the cash drawer report…'); const cx = Cash.xlsx(cfg, d); const nm = `${d.date.replace(/-/g, '.')} - Daily Cash Drawer Report.xlsx`;
+        await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'pdf').replace(/[^/]+$/, nm), cx);
+        if (cfg.cash.extraPath && cfg.cash.extraPath.trim()) await DBX.upload(cfg.dropboxAppKey, cfg.cash.extraPath.trim().replace(/\/+$/, '') + '/' + nm, cx);
+      }
       setP('Saving the day\'s data…'); await DBX.upload(cfg.dropboxAppKey, appPath(`days/${d.date}.json`), new Blob([JSON.stringify(d)], { type: 'application/json' }));
       LS.set('tp_pending', LS.get('tp_pending', []).filter(x => x !== d.date));
       prog(); modal(`<h2>Saved</h2><p>Tonight's report is in Dropbox:</p><p><code>${h(reportPath(d.date, 'pdf'))}</code><br><code>${h(reportPath(d.date, 'xlsx'))}</code></p><div class="row end"><button class="btn" id="dl">Download a copy</button><button class="btn primary" data-close>Done</button></div>`, el => { el.querySelector('#dl').onclick = () => { download(pdf, `${d.date} Taproom Report.pdf`); }; });
@@ -534,6 +558,16 @@
   }
 
   function mountSpecial() { }
+  // v2: drawer-count steps point at the Cash tab.
+  function migrateV2() {
+    const mo = cfg.checklists['manager-opening'] || []; const mc = cfg.checklists['manager-closing'] || [];
+    for (const s of mo) {
+      s.items = s.items.filter(it => !/^Start a new Daily Cash Drawer Report/.test(it.text));
+      for (const it of s.items) if (/^Count each drawer to \$200/.test(it.text)) Object.assign(it, { type: 'cash', stage: 'start', required: true, text: 'Count the drawers and petty cash on the Cash tab (Start of day). One drawer on weekdays; two on Friday nights, Saturdays, and Sundays' });
+    }
+    for (const s of mc) for (const it of s.items) if (/^Count down each cash drawer/.test(it.text)) Object.assign(it, { type: 'cash', stage: 'end', required: true, text: 'Count down each drawer and petty cash on the Cash tab (End of day) and enter the Arryved cash sales' });
+    cfg.version = 2; saveCfg(false);
+  }
 
   // ---------- start ----------
   document.addEventListener('click', onClick);
@@ -545,6 +579,8 @@
   (async function init() {
     // migrate any new seed keys
     for (const k of Object.keys(SEED)) if (cfg[k] === undefined) cfg[k] = clone(SEED[k]);
+    if (!cfg.cash) cfg.cash = clone(Cash.DEFAULTS);
+    if ((cfg.version || 1) < 2) migrateV2();
     saveCfg(false); ensureDay(); render();
     if (cfg.dropboxAppKey) {
       try { if (await DBX.handleRedirect(cfg.dropboxAppKey.trim())) { toast('Dropbox connected'); S.admin = true; S.adminTab = 'settings'; render(); backupNow().catch(() => {}); } }

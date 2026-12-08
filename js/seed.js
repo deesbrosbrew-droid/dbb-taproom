@@ -48,8 +48,8 @@ window.SEED = (function () {
     ],
     'manager-opening': [
       s('Opening', [
-        t('Count each drawer to $200 and put it in the register. One drawer on weekdays; two on Friday nights, Saturdays, and Sundays', { type: 'drawer' }),
-        t('Start a new Daily Cash Drawer Report (.xls in Dropbox) for today and record each drawer\'s opening count'),
+        t('Count the drawers and petty cash on the Cash tab (Start of day). One drawer on weekdays; two on Friday nights, Saturdays, and Sundays', { type: 'cash', stage: 'start', required: true }),
+        t('Put each counted drawer in the register', { type: 'drawer' }),
         t('Confirm both POS tablets and card readers are on, charged, and connected'),
         t('Check in with the kitchen: 86\'d items and out-of-stocks; update the message board'),
         t('Confirm 86\'d items are marked in the POS'),
@@ -136,7 +136,7 @@ window.SEED = (function () {
       s('Money', [
         t('POS end-of-day: confirm every tab is closed, batch out the card readers, and print the sales summary'),
         t('Take the drawers to the office. All money counting happens there'),
-        t('Count down each cash drawer (two on Friday nights, Saturdays, and Sundays) and record the end-of-day totals on today\'s Daily Cash Drawer Report'),
+        t('Count down each drawer and petty cash on the Cash tab (End of day) and enter the Arryved cash sales', { type: 'cash', stage: 'end', required: true }),
         t('Reset each drawer to $200 using the cash drawer setup breakdown', { type: 'drawer' }),
         t('Put the day\'s cash sales in their own envelope; write the date and the cash total on it and initial it'),
         t('Put the closeout paperwork in its own envelope, dated and initialed'),
@@ -229,7 +229,7 @@ window.SEED = (function () {
   ];
 
   return {
-    version: 1,
+    version: 2,
     businessName: 'Dees Brothers Brewery',
     pin: '1234',
     dayCutoffHour: 4,

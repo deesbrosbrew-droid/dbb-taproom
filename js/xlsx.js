@@ -35,6 +35,7 @@ window.MiniXLSX = (function () {
     const rows = sh.rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((cell, ci) => {
       const ref = col(ci) + (ri + 1); const o = (cell && typeof cell === 'object') ? cell : { v: cell };
       const s = o.s ? ` s="${o.s}"` : '';
+      if (o.f) return `<c r="${ref}"${s}><f>${x(o.f)}</f>${typeof o.v === 'number' ? `<v>${o.v}</v>` : ''}</c>`;
       if (o.v === null || o.v === undefined || o.v === '') return `<c r="${ref}"${s}/>`;
       if (typeof o.v === 'number') return `<c r="${ref}"${s}><v>${o.v}</v></c>`;
       return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${x(o.v)}</t></is></c>`;
