@@ -5,7 +5,7 @@
   const tm = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const uid = p => (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
-  const APP_VERSION = '2026-12-10';
+  const APP_VERSION = '2026-12-10b';
   const DOW = Report.DOW;
   const LIST_TITLE = { 'bartender-opening': 'Opening', 'bartender-closing': 'Closing', 'manager-opening': 'Opening', 'manager-closing': 'Closing' };
 
@@ -599,6 +599,19 @@
         if (sec) { const i = sec.items.findIndex(it => /^Empty every trash can/i.test(it.text)); sec.items.splice(i < 0 ? sec.items.length : i + 1, 0, { id: uid('i'), text: 'Rinse out the trash cans and let them dry before re-bagging', type: 'check' }); }
       }
       cfg.version = 4; saveCfg();
+    }
+    if ((cfg.version || 1) < 5) {
+      // v5: trash cans in order: empty -> rinse -> re-bag once dry
+      for (const sec of cfg.checklists['bartender-closing'] || []) {
+        const e = sec.items.find(it => /^Empty every trash can/i.test(it.text));
+        const r = sec.items.find(it => /rinse out the trash cans/i.test(it.text));
+        if (e && /re-bag/i.test(e.text)) e.text = 'Empty every trash can and take all trash to the dumpster';
+        if (r) {
+          r.text = 'Rinse out the trash cans and clean the lids';
+          if (!sec.items.some(it => /put in new trash bags/i.test(it.text))) sec.items.splice(sec.items.indexOf(r) + 1, 0, { id: uid('i'), text: 'Once the cans are dry, put in new trash bags', type: 'check' });
+        }
+      }
+      cfg.version = 5; saveCfg();
     }
     saveCfg(false); ensureDay(); render();
     if (cfg.dropboxAppKey) {

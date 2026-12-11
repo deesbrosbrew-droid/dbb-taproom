@@ -116,8 +116,9 @@ window.SEED = (function () {
         t('Sweep and mop'),
       ]),
       s('Final', [
-        t('Empty every trash can, clean the lids, and re-bag; take all trash to the dumpster'),
-        t('Rinse out the trash cans and let them dry before re-bagging'),
+        t('Empty every trash can and take all trash to the dumpster'),
+        t('Rinse out the trash cans and clean the lids'),
+        t('Once the cans are dry, put in new trash bags'),
         t('Take dirty towels to the dirty towel bin in the brewery'),
         t('Return brooms, mops, and buckets to the janitor\'s closet'),
       ]),
@@ -230,7 +231,7 @@ window.SEED = (function () {
   ];
 
   return {
-    version: 4,
+    version: 5,
     businessName: 'Dees Brothers Brewery',
     pin: '1234',
     dayCutoffHour: 4,
