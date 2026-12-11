@@ -5,7 +5,7 @@
   const tm = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const uid = p => (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
-  const APP_VERSION = '2026-12-08c';
+  const APP_VERSION = '2026-12-10';
   const DOW = Report.DOW;
   const LIST_TITLE = { 'bartender-opening': 'Opening', 'bartender-closing': 'Closing', 'manager-opening': 'Opening', 'manager-closing': 'Closing' };
 
@@ -591,6 +591,15 @@
     if (!cfg.cash) cfg.cash = clone(Cash.DEFAULTS);
     if ((cfg.version || 1) < 2) migrateV2();
     if ((cfg.version || 1) < 3) { if (!cfg.cash.extraPath) cfg.cash.extraPath = Cash.DEFAULTS.extraPath; cfg.version = 3; saveCfg(false); }
+    if ((cfg.version || 1) < 4) {
+      // v4: rinse out trash cans (bartender closing, Final)
+      const bc = cfg.checklists['bartender-closing'] || [];
+      if (!bc.some(sec => sec.items.some(it => /rinse out the trash cans/i.test(it.text)))) {
+        const sec = bc.find(x => x.items.some(it => /^Empty every trash can/i.test(it.text))) || bc.find(x => x.title === 'Final') || bc[bc.length - 1];
+        if (sec) { const i = sec.items.findIndex(it => /^Empty every trash can/i.test(it.text)); sec.items.splice(i < 0 ? sec.items.length : i + 1, 0, { id: uid('i'), text: 'Rinse out the trash cans and let them dry before re-bagging', type: 'check' }); }
+      }
+      cfg.version = 4; saveCfg();
+    }
     saveCfg(false); ensureDay(); render();
     if (cfg.dropboxAppKey) {
       try { if (await DBX.handleRedirect(cfg.dropboxAppKey.trim())) { toast('Dropbox connected'); S.admin = true; S.adminTab = 'settings'; render(); backupNow().catch(() => {}); } }
