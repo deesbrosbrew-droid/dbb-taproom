@@ -5,7 +5,7 @@
   const tm = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const uid = p => (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
-  const APP_VERSION = '2026-12-10b';
+  const APP_VERSION = '2026-12-14';
   const DOW = Report.DOW;
   const LIST_TITLE = { 'bartender-opening': 'Opening', 'bartender-closing': 'Closing', 'manager-opening': 'Opening', 'manager-closing': 'Closing' };
 
@@ -92,7 +92,10 @@
     ensureDay();
     S.phone = isPhone(); document.body.classList.toggle('phone', S.phone);
     const app = $('#app'); const y = window.scrollY;
-    const ae = document.activeElement; const fk = ae && ae.dataset && (ae.dataset.act || ae.dataset.cfg) ? ['act', 'id', 'c', 'key', 'cfg', 'cfgn'].map(k => ae.dataset[k] ? `[data-${k}="${CSS.escape(ae.dataset[k])}"]` : '').join('') : null;
+    const ae = document.activeElement;
+    // Remember exactly which box has focus (every data- attribute: drawer, denomination, row…) so it comes back after the redraw.
+    const fk = ae && ae.dataset && Object.keys(ae.dataset).length && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)
+      ? ae.tagName.toLowerCase() + Object.entries(ae.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}="${CSS.escape(v)}"]`).join('') : null;
     app.innerHTML = header() + (S.admin ? adminView() : S.role ? roleView() : homeView());
     window.scrollTo(0, y);
     if (fk) { const n = app.querySelector(fk); if (n && n.focus) n.focus({ preventScroll: true }); }
