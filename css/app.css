@@ -259,3 +259,6 @@ body.phone .etable{display:block;overflow-x:auto;white-space:nowrap}
 body.phone .erow{grid-template-columns:1fr}.phone .eopts{justify-content:flex-start;max-width:none}
 body.phone input.big{min-width:0;width:100%}
 body.phone .admin .row.between{flex-direction:column;align-items:stretch}
+
+button.dot{border:0;padding:0;cursor:pointer;width:14px;height:14px}
+button.chip.off{cursor:pointer}

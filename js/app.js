@@ -5,7 +5,7 @@
   const tm = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const uid = p => (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
-  const APP_VERSION = '2026-12-14';
+  const APP_VERSION = '2026-12-28';
   const DOW = Report.DOW;
   const LIST_TITLE = { 'bartender-opening': 'Opening', 'bartender-closing': 'Closing', 'manager-opening': 'Opening', 'manager-closing': 'Closing' };
 
@@ -110,7 +110,7 @@
       <div class="brand" data-act="home"><span class="logo">DBB</span><span><b>${S.phone ? 'Taproom' : 'Taproom Checklist'}</b><small>${h(S.phone ? Report.dateObj(day.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : Report.longDate(day.date))}</small></span></div>
       <div class="top-r">
         ${pending ? `<button class="chip warn" data-act="retry">${pending} report${pending > 1 ? 's' : ''} not uploaded. Retry</button>` : ''}
-        ${S.phone ? `<span class="dot ${dbx ? 'ok' : 'off'}" title="${dbx ? 'Dropbox connected' : 'Dropbox not connected'}"></span>` : `<span class="chip ${dbx ? 'ok' : 'off'}" title="Dropbox">${dbx ? 'Dropbox connected' : 'Dropbox not connected'}</span>`}
+        ${S.phone ? `<button class="dot ${dbx ? 'ok' : 'off'}" data-act="dbx-status" aria-label="${dbx ? 'Dropbox connected' : 'Dropbox not connected'}"></button>` : `<button class="chip ${dbx ? 'ok' : 'off'}" data-act="dbx-status" title="Dropbox">${dbx ? 'Dropbox connected' : 'Dropbox not connected: tap to fix'}</button>`}
         ${S.person ? `<button class="chip person" data-act="switch">${h(S.phone ? S.person.split(' ')[0] : S.person)}${S.phone ? '' : ` · ${S.role === 'manager' ? 'Manager / Lead' : 'Bartender'}`} <u>Switch</u></button>` : ''}
         <button class="icon" data-act="admin" aria-label="Admin">⚙</button>
       </div></header>`;
@@ -121,6 +121,7 @@
     let html = `<main class="home">`;
     if (stale) html += `<div class="banner bad">This is the checklist for <b>${h(Report.longDate(day.date))}</b>, which was never closed. A manager should finish it with <b>Close &amp; Save Report</b>, or start today's checklist from Admin &gt; Settings.</div>`;
     if (day.closed) html += `<div class="banner ok">Tonight's checklist was closed and saved at ${tm(day.closed.at)} by ${h(day.closed.by)}. A new checklist starts automatically at ${cfg.dayCutoffHour || 4}:00 AM.</div>`;
+    if (!DBX.connected()) { const pend = LS.get('tp_pending', []).length; html += `<div class="banner bad"><b>Dropbox isn't connected on this device.</b> Checklists still save here${pend ? `, and ${pend} closed night${pend > 1 ? 's are' : ' is'} waiting to upload` : ''}. A manager can reconnect in <b>Admin &gt; Settings &gt; Connect Dropbox</b>; waiting reports upload automatically after that.</div>`; }
     if (alerts.length) html += `<div class="banner warn"><b>Certifications:</b> ${alerts.map(a => `${h(a.p.name)}: ${h(a.c.type)} ${a.level === 'expired' ? '<b>expired</b>' : `expires in ${a.d} days`}`).join(' · ')}</div>`;
     if (!S.pickRole) {
       html += `<h1>Who's checking in?</h1><div class="tiles">
@@ -322,6 +323,7 @@
         <p class="span2 muted">Redirect URI to add in the Dropbox App Console: <code>${h(DBX.redirectUri())}</code></p>
         <label class="span2">Reports folder<input data-cfg="reportsPath" value="${h(cfg.reportsPath)}"></label>
         <p class="span2 muted">Reports save to <code>${h(cfg.reportsPath)}/2026/12-December/2026-12-07 Taproom Report.pdf</code> (and .xlsx).</p>
+        ${(() => { const lg = DBX.log(); const pend = LS.get('tp_pending', []); return `<div class="span2 muted">${pend.length ? `<p class="bad-text">${pend.length} closed night(s) waiting to upload: ${pend.map(h).join(', ')}</p>` : ''}${lg.length ? `<p>Recent Dropbox activity: ${lg.slice(0, 5).map(x => `${new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}: ${h(x.msg)}`).join(' · ')}</p>` : ''}</div>`; })()}
         <div class="span2 row">${dbx ? `<span class="chip ok">Connected</span><button class="btn" data-act="dbx-off">Disconnect</button><button class="btn" data-act="backup">Back up settings to Dropbox</button><button class="btn" data-act="restore">Restore settings from Dropbox</button>` : `<button class="btn primary" data-act="dbx-on" ${cfg.dropboxAppKey ? '' : 'disabled'}>Connect Dropbox</button>`}</div></section>
         <section class="card grid2"><h3 class="span2">This device</h3>
         <label>Screen layout<select data-act="device"><option value="auto" ${deviceMode() === 'auto' ? 'selected' : ''}>Automatic (${isPhone() ? 'phone' : 'tablet'} detected)</option><option value="phone" ${deviceMode() === 'phone' ? 'selected' : ''}>Phone (e.g. Galaxy A21)</option><option value="tablet" ${deviceMode() === 'tablet' ? 'selected' : ''}>Tablet</option></select></label>
@@ -410,6 +412,11 @@
         if (v !== null) { store[id] = store[id] || { by: person(), at: Date.now() }; store[id].note = v.trim(); saveDay(); render(); } break;
       }
       case 'close-day': closeDayDialog(); break;
+      case 'dbx-status': {
+        if (DBX.connected()) { const i = DBX.info() || {}; toast(`Dropbox connected${i.connectedAt ? ' since ' + new Date(i.connectedAt).toLocaleDateString() : ''}.`); break; }
+        if (!S.admin) { const pin = await ask('Admin PIN to reconnect Dropbox', { type: 'password', inputmode: 'numeric' }); if (pin === null) return; if (pin !== cfg.pin) { toast('Wrong PIN', true); return; } S.admin = true; }
+        S.adminTab = 'settings'; window.scrollTo(0, 0); render(); break;
+      }
       case 'retry': retryPending(); break;
       case 'admin': {
         if (S.admin) return;
@@ -523,34 +530,51 @@
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function reportPath(date, ext) { const [y, mo] = date.split('-'); return `${cfg.reportsPath.replace(/\/+$/, '')}/${y}/${mo}-${MONTHS[Number(mo) - 1]}/${date} Taproom Report.${ext}`; }
   function appPath(name) { return `${cfg.reportsPath.replace(/\/+$/, '')}/_app data/${name}`; }
+  // Uploads one closed night (PDF, spreadsheet, cash report, raw data). Throws on failure.
+  async function uploadDay(d, setP) {
+    const m = Report.model(cfg, d); const pdf = Report.pdf(m); const xlsx = Report.xlsx(m);
+    if (!DBX.connected() || !cfg.dropboxAppKey) throw new Error('Dropbox is not connected on this device');
+    setP('Uploading the PDF to Dropbox…'); await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'pdf'), pdf);
+    setP('Uploading the spreadsheet…'); await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'xlsx'), xlsx);
+    if (d.cash && Object.keys(d.cash).length) {
+      setP('Uploading the cash drawer report…'); const cx = Cash.xlsx(cfg, d); const nm = `${d.date.replace(/-/g, '.')} - Daily Cash Drawer Report.xlsx`;
+      await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'pdf').replace(/[^/]+$/, nm), cx);
+      if (cfg.cash.extraPath && cfg.cash.extraPath.trim() && !(d.cashCopied)) { setP('Copying the cash report to Ben\'s folder…'); await DBX.upload(cfg.dropboxAppKey, cfg.cash.extraPath.trim().replace(/\/+$/, '') + '/' + nm, cx, true); d.cashCopied = true; if (day && day.date === d.date) { day.cashCopied = true; saveDay(); } LS.set('tp_history', LS.get('tp_history', []).map(x => x.date === d.date ? Object.assign(x, { cashCopied: true }) : x)); }
+    }
+    setP('Saving the day\'s data…'); await DBX.upload(cfg.dropboxAppKey, appPath(`days/${d.date}.json`), new Blob([JSON.stringify(d)], { type: 'application/json' }));
+    LS.set('tp_pending', LS.get('tp_pending', []).filter(x => x !== d.date)); DBX.note(`Saved report for ${d.date}`);
+    return { pdf, xlsx };
+  }
+  function markPending(d, err) { const pend = LS.get('tp_pending', []); if (!pend.includes(d.date)) pend.push(d.date); LS.set('tp_pending', pend); DBX.note(`Report for ${d.date} not uploaded: ${String(err.message).slice(0, 120)}`); }
   async function saveReport(d) {
     const prog = modal(`<h2>Saving tonight's report…</h2><p id="prog">Building the PDF and spreadsheet</p>`);
-    const m = Report.model(cfg, d); const pdf = Report.pdf(m); const xlsx = Report.xlsx(m);
     const setP = t => { const p = document.querySelector('#prog'); if (p) p.textContent = t; };
     try {
-      if (!DBX.connected() || !cfg.dropboxAppKey) throw new Error('Dropbox is not connected on this tablet');
-      setP('Uploading the PDF to Dropbox…'); await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'pdf'), pdf);
-      setP('Uploading the spreadsheet…'); await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'xlsx'), xlsx);
-      if (d.cash && Object.keys(d.cash).length) {
-        setP('Uploading the cash drawer report…'); const cx = Cash.xlsx(cfg, d); const nm = `${d.date.replace(/-/g, '.')} - Daily Cash Drawer Report.xlsx`;
-        await DBX.upload(cfg.dropboxAppKey, reportPath(d.date, 'pdf').replace(/[^/]+$/, nm), cx);
-        if (cfg.cash.extraPath && cfg.cash.extraPath.trim() && !(d.cashCopied)) { setP('Copying the cash report to Ben\'s folder…'); await DBX.upload(cfg.dropboxAppKey, cfg.cash.extraPath.trim().replace(/\/+$/, '') + '/' + nm, cx, true); d.cashCopied = true; if (day && day.date === d.date) { day.cashCopied = true; saveDay(); } LS.set('tp_history', LS.get('tp_history', []).map(x => x.date === d.date ? Object.assign(x, { cashCopied: true }) : x)); }
-      }
-      setP('Saving the day\'s data…'); await DBX.upload(cfg.dropboxAppKey, appPath(`days/${d.date}.json`), new Blob([JSON.stringify(d)], { type: 'application/json' }));
-      LS.set('tp_pending', LS.get('tp_pending', []).filter(x => x !== d.date));
+      const { pdf } = await uploadDay(d, setP);
       prog(); modal(`<h2>Saved</h2><p>Tonight's report is in Dropbox:</p><p><code>${h(reportPath(d.date, 'pdf'))}</code><br><code>${h(reportPath(d.date, 'xlsx'))}</code></p><div class="row end"><button class="btn" id="dl">Download a copy</button><button class="btn primary" data-close>Done</button></div>`, el => { el.querySelector('#dl').onclick = () => { download(pdf, `${d.date} Taproom Report.pdf`); }; });
     } catch (err) {
-      const pend = LS.get('tp_pending', []); if (!pend.includes(d.date)) pend.push(d.date); LS.set('tp_pending', pend);
-      prog(); modal(`<h2>Closed, but not uploaded yet</h2><p class="bad-text">${h(err.message)}</p><p>The checklist is closed and saved on this tablet. The app will try the upload again; you can also tap <b>Retry</b> at the top of the screen. You can download the files now as a backup.</p>
+      markPending(d, err); const m = Report.model(cfg, d);
+      prog(); modal(`<h2>Closed, but not uploaded yet</h2><p class="bad-text">${h(err.message)}</p><p>The checklist is closed and saved on this device. It uploads automatically once Dropbox is connected again; you can also tap <b>Retry</b> at the top of the screen. You can download the files now as a backup.</p>
         <div class="row end"><button class="btn" id="dp">Download PDF</button><button class="btn" id="dx">Download spreadsheet</button><button class="btn primary" data-close>OK</button></div>`, el => {
-        el.querySelector('#dp').onclick = () => download(pdf, `${d.date} Taproom Report.pdf`); el.querySelector('#dx').onclick = () => download(xlsx, `${d.date} Taproom Report.xlsx`);
+        el.querySelector('#dp').onclick = () => download(Report.pdf(m), `${d.date} Taproom Report.pdf`); el.querySelector('#dx').onclick = () => download(Report.xlsx(m), `${d.date} Taproom Report.xlsx`);
       });
     }
   }
+  let retrying = false;
+  // Uploads every waiting night with one progress window; stops at the first failure.
   async function retryPending() {
-    const pend = LS.get('tp_pending', []); if (!pend.length) return;
-    const hist = LS.get('tp_history', []);
-    for (const date of pend) { const d = hist.find(x => x.date === date); if (d) await saveReport(d); }
+    if (retrying) return; const pend = LS.get('tp_pending', []); if (!pend.length) return;
+    retrying = true; const hist = LS.get('tp_history', []);
+    const prog = modal(`<h2>Uploading waiting reports…</h2><p id="prog">Starting</p>`);
+    const done = []; let fail = null; const missing = [];
+    for (const date of [...pend].sort()) {
+      const d = hist.find(x => x.date === date); if (!d) { missing.push(date); continue; }
+      try { await uploadDay(d, t => { const p = document.querySelector('#prog'); if (p) p.textContent = `${Report.longDate(date)} (${done.length + 1} of ${pend.length}): ${t}`; }); done.push(date); }
+      catch (err) { markPending(d, err); fail = err; break; }
+    }
+    if (missing.length) LS.set('tp_pending', LS.get('tp_pending', []).filter(x => !missing.includes(x)));
+    retrying = false; prog();
+    modal(`<h2>${fail ? 'Some reports are still waiting' : 'All caught up'}</h2>${done.length ? `<p>Uploaded ${done.length} night${done.length > 1 ? 's' : ''} to Dropbox: ${done.map(x => h(Report.dateObj(x).toLocaleDateString([], { month: 'short', day: 'numeric' }))).join(', ')}.</p>` : ''}${fail ? `<p class="bad-text">${h(fail.message)}</p><p>${LS.get('tp_pending', []).length} still waiting. They'll upload once this is fixed.</p>` : ''}${missing.length ? `<p class="muted">${missing.length} older night(s) were no longer on this device and were skipped: ${missing.map(h).join(', ')}.</p>` : ''}<div class="row end"><button class="btn primary" data-close>OK</button></div>`);
     render();
   }
   function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
@@ -616,6 +640,8 @@
       }
       cfg.version = 5; saveCfg();
     }
+    // Ask the browser to keep this app's data (settings, Dropbox sign-in, unsent reports) even when the phone is low on space.
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     saveCfg(false); ensureDay(); render();
     if (cfg.dropboxAppKey) {
       try { if (await DBX.handleRedirect(cfg.dropboxAppKey.trim())) { toast('Dropbox connected'); S.admin = true; S.adminTab = 'settings'; render(); backupNow().catch(() => {}); } }

@@ -8,6 +8,8 @@ window.DBX = (function () {
   async function challenge(v) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); return b64url(new Uint8Array(d)); }
   function load() { try { return JSON.parse(localStorage.getItem(TOK) || 'null'); } catch (e) { return null; } }
   function save(t) { localStorage.setItem(TOK, JSON.stringify(t)); }
+  // Keep a short log of connection events so Settings can show what happened.
+  function note(msg) { try { const l = JSON.parse(localStorage.getItem('tp_dbx_log') || '[]'); l.unshift({ at: Date.now(), msg }); localStorage.setItem('tp_dbx_log', JSON.stringify(l.slice(0, 10))); } catch (e) {} }
 
   async function connect(appKey) {
     const v = b64url(crypto.getRandomValues(new Uint8Array(48)));
@@ -31,7 +33,8 @@ window.DBX = (function () {
     });
     if (!r.ok) throw new Error('Dropbox sign-in failed: ' + await r.text());
     const j = await r.json();
-    save({ refresh: j.refresh_token, access: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000, account: j.account_id });
+    save({ refresh: j.refresh_token, access: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000, account: j.account_id, connectedAt: Date.now() });
+    note('Connected');
     localStorage.removeItem(VER);
     return true;
   }
@@ -43,7 +46,12 @@ window.DBX = (function () {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: appKey }),
     });
-    if (!r.ok) throw new Error('Dropbox refresh failed: ' + await r.text());
+    if (!r.ok) {
+      const body = await r.text();
+      // Dropbox revoked or expired the sign-in (password change, app removed in Dropbox settings, etc.)
+      if (r.status === 400 || r.status === 401) { localStorage.removeItem(TOK); note('Dropbox sign-in was revoked or expired (' + body.slice(0, 120) + ')'); throw new Error('Dropbox needs to be reconnected. A manager can do it in Admin > Settings > Connect Dropbox.'); }
+      throw new Error('Dropbox refresh failed: ' + body);
+    }
     const j = await r.json();
     t.access = j.access_token; t.exp = Date.now() + (j.expires_in - 60) * 1000; save(t);
     return t.access;
@@ -79,5 +87,5 @@ window.DBX = (function () {
     if (!r.ok) throw new Error('Download failed (' + r.status + ')');
     return r.text();
   }
-  return { connect, handleRedirect, upload, download, connected: () => !!load(), disconnect: () => localStorage.removeItem(TOK), redirectUri };
+  return { connect, handleRedirect, upload, download, connected: () => !!load(), disconnect: () => { localStorage.removeItem(TOK); note('Disconnected from Settings'); }, note, log: () => { try { return JSON.parse(localStorage.getItem('tp_dbx_log') || '[]'); } catch (e) { return []; } }, info: () => load(), redirectUri };
 })();
