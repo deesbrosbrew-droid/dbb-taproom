@@ -5,7 +5,7 @@
   const tm = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const uid = p => (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
-  const APP_VERSION = '2026-12-28';
+  const APP_VERSION = '2026-12-29';
   const DOW = Report.DOW;
   const LIST_TITLE = { 'bartender-opening': 'Opening', 'bartender-closing': 'Closing', 'manager-opening': 'Opening', 'manager-closing': 'Closing' };
 
@@ -16,9 +16,9 @@
   };
   let cfg = LS.get('tp_config', null) || clone(SEED);
   let day = LS.get('tp_day', null);
-  const S = { role: null, person: null, tab: null, admin: false, adminTab: 'staff', adminList: 'bartender-closing', pickRole: null, open: {}, toastAt: 0 };
+  const S = { role: null, person: null, staffId: null, tab: null, admin: false, adminTab: 'staff', adminList: 'bartender-closing', pickRole: null, open: {}, toastAt: 0 };
 
-  const ctx = () => ({ cfg, day, ro: !!(day && day.closed), person, S, toast, phone: S.phone });
+  const ctx = () => ({ cfg, day, ro: !!(day && day.closed), person, staffId, S, toast, phone: S.phone });
   function saveCfg(backup) { LS.set('tp_config', cfg); if (backup !== false) scheduleBackup(); }
   function saveDay() { day.updated = Date.now(); LS.set('tp_day', day); }
 
@@ -131,7 +131,7 @@
     } else {
       const ppl = staffFor(S.pickRole);
       html += `<h1>${S.pickRole === 'manager' ? 'Manager / Lead' : 'Bartender'}: tap your name</h1><div class="names">
-        ${ppl.map(p => `<button class="name" data-act="person" data-name="${h(p.name)}">${h(p.name)}</button>`).join('')}
+        ${ppl.map(p => `<button class="name" data-act="person" data-pid="${h(p.id)}" data-name="${h(p.name)}">${h(p.name)}</button>`).join('')}
         <button class="name other" data-act="person-other">Someone else…</button></div>
         ${ppl.length ? '' : `<p class="muted">No ${S.pickRole === 'manager' ? 'managers or leads' : 'bartenders'} are set up yet. A manager can add staff in Admin &gt; Staff.</p>`}
         <button class="btn ghost" data-act="unpick">Back</button>`;
@@ -358,6 +358,14 @@
 
   // ---------- actions ----------
   function person() { return S.person || 'Unknown'; }
+  // Every record keeps the person's staff ID beside their name. IDs come from cfg.staff[].id and never change,
+  // even when a name is edited. staffId is null for a typed-in name that isn't on the staff list.
+  function staffId() { return S.staffId || null; }
+  function staffIdByName(n) {
+    const k = String(n || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const m = cfg.staff.filter(p => String(p.name || '').trim().replace(/\s+/g, ' ').toLowerCase() === k);
+    return k && m.length === 1 ? m[0].id : null;
+  }
   let lastChecks = [];
   function nudge() {
     const now = Date.now(); lastChecks = lastChecks.filter(t => now - t < 60000); lastChecks.push(now);
@@ -374,42 +382,42 @@
     if (a.startsWith('cash-')) { if (!canEdit()) return; if (Cash.click(ctx(), el)) { saveDay(); render(); } return; }
     if (a === 'gocash') { S.tab = 'cash'; S.cashStage = el.dataset.st; window.scrollTo(0, 0); render(); return; }
     switch (a) {
-      case 'home': if (!S.admin) { S.role = null; S.person = null; S.pickRole = null; S.tab = null; } render(); break;
+      case 'home': if (!S.admin) { S.role = null; S.person = null; S.staffId = null; S.pickRole = null; S.tab = null; } render(); break;
       case 'pick': S.pickRole = el.dataset.role; render(); break;
       case 'unpick': S.pickRole = null; render(); break;
-      case 'person': S.person = el.dataset.name; S.role = S.pickRole; S.pickRole = null; S.tab = null; render(); break;
-      case 'person-other': { const n = await ask('Your name', { placeholder: 'First and last name' }); if (n && n.trim()) { S.person = n.trim(); S.role = S.pickRole; S.pickRole = null; S.tab = null; render(); } break; }
-      case 'switch': S.role = null; S.person = null; S.pickRole = null; S.tab = null; S.admin = false; render(); break;
+      case 'person': S.person = el.dataset.name; S.staffId = el.dataset.pid || null; S.role = S.pickRole; S.pickRole = null; S.tab = null; render(); break;
+      case 'person-other': { const n = await ask('Your name', { placeholder: 'First and last name' }); if (n && n.trim()) { S.person = n.trim(); S.staffId = staffIdByName(n); S.role = S.pickRole; S.pickRole = null; S.tab = null; render(); } break; }
+      case 'switch': S.role = null; S.person = null; S.staffId = null; S.pickRole = null; S.tab = null; S.admin = false; render(); break;
       case 'tab': S.tab = el.dataset.tab; window.scrollTo(0, 0); render(); break;
       case 'toggle': S.open[el.dataset.k] = S.open[el.dataset.k] === false; render(); break;
       case 'mcheck': {
         if (!id || !canEdit()) return;
         if (S.role !== 'manager') { toast('Only a manager can confirm tasks.', true); return; }
-        if (day.mchecks[id]) delete day.mchecks[id]; else day.mchecks[id] = { by: person(), at: Date.now() };
+        if (day.mchecks[id]) delete day.mchecks[id]; else day.mchecks[id] = { by: person(), staffId: staffId(), at: Date.now() };
         saveDay(); render(); break;
       }
       case 'check': {
         if (!id || !canEdit()) return;
         if (day.checks[id]) { if (day.checks[id].by !== person() && !await confirmBox(`Un-check this? It was checked by ${day.checks[id].by}.`)) return; delete day.checks[id]; }
-        else { day.checks[id] = { by: person(), at: Date.now() }; nudge(); }
+        else { day.checks[id] = { by: person(), staffId: staffId(), at: Date.now() }; nudge(); }
         saveDay(); render(); break;
       }
       case 'note': { if (!canEdit()) return; const v = await ask('Note for this task', { multiline: true, value: day.notes[id] || '', placeholder: "e.g. out of stock, broken, couldn't finish because…" }); if (v !== null) { if (v.trim()) day.notes[id] = v.trim(); else delete day.notes[id]; saveDay(); render(); } break; }
-      case 'co2s': { if (!canEdit()) return; const r = day.readings[id] = day.readings[id] || {}; r.safe = el.dataset.v === '1'; r.by = person(); r.at = Date.now(); saveDay(); render(); if (!r.safe) toast('CO2 not safe: leave the walk-in and call the GM or owners now.', true); break; }
-      case 'sannow': { if (!canEdit()) return; const r = day.readings[id] = day.readings[id] || {}; const d = new Date(); r.time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; r.by = person(); r.at = Date.now(); saveDay(); render(); break; }
+      case 'co2s': { if (!canEdit()) return; const r = day.readings[id] = day.readings[id] || {}; r.safe = el.dataset.v === '1'; r.by = person(); r.staffId = staffId(); r.at = Date.now(); saveDay(); render(); if (!r.safe) toast('CO2 not safe: leave the walk-in and call the GM or owners now.', true); break; }
+      case 'sannow': { if (!canEdit()) return; const r = day.readings[id] = day.readings[id] || {}; const d = new Date(); r.time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; r.by = person(); r.staffId = staffId(); r.at = Date.now(); saveDay(); render(); break; }
       case 'sign': {
         if (!canEdit()) return; const k = el.dataset.k; const w = el.dataset.w;
-        day.signoffs[k] = day.signoffs[k] || {}; day.signoffs[k][w] = { name: person(), initials: initials(person()), at: Date.now() };
+        day.signoffs[k] = day.signoffs[k] || {}; day.signoffs[k][w] = { name: person(), staffId: staffId(), initials: initials(person()), at: Date.now() };
         saveDay(); render(); break;
       }
       case 'pcheck': case 'vcheck': {
         if (!canEdit()) return; const store = a === 'pcheck' ? day.periodic : day.vendor;
-        if (store[id]) delete store[id]; else store[id] = { by: person(), at: Date.now() }; saveDay(); render(); break;
+        if (store[id]) delete store[id]; else store[id] = { by: person(), staffId: staffId(), at: Date.now() }; saveDay(); render(); break;
       }
       case 'pnote': case 'vnote': {
         if (!canEdit()) return; const store = a === 'pnote' ? day.periodic : day.vendor;
         const v = await ask('Note', { multiline: true, value: (store[id] || {}).note || '' });
-        if (v !== null) { store[id] = store[id] || { by: person(), at: Date.now() }; store[id].note = v.trim(); saveDay(); render(); } break;
+        if (v !== null) { store[id] = store[id] || { by: person(), staffId: staffId(), at: Date.now() }; store[id].note = v.trim(); saveDay(); render(); } break;
       }
       case 'close-day': closeDayDialog(); break;
       case 'dbx-status': {
@@ -443,7 +451,10 @@
       case 'print-certs': printCerts(); break;
       case 'dbx-on': try { await DBX.connect(cfg.dropboxAppKey.trim()); } catch (err) { toast(err.message, true); } break;
       case 'dbx-off': if (await confirmBox('Disconnect Dropbox on this tablet?')) { DBX.disconnect(); render(); } break;
-      case 'backup': try { await backupNow(); toast('Settings backed up to Dropbox'); } catch (err) { toast(err.message, true); } break;
+      case 'backup': try {
+        try { await backupNow(); } catch (err) { if (!err.keepBackup) throw err; if (!await confirmBox("The Dropbox backup has staff who aren't on this device. Replacing it loses their staff IDs. Replace it anyway?", 'Replace backup')) return; await backupNow(true); }
+        toast('Settings backed up to Dropbox');
+      } catch (err) { toast(err.message, true); } break;
       case 'restore': try {
         const t = await DBX.download(cfg.dropboxAppKey, appPath('settings.json'));
         if (!t) { toast('No settings backup found in Dropbox', true); return; }
@@ -466,10 +477,10 @@
     if (!a) return;
     const id = el.dataset.id;
     if (['temp', 'co2v', 'sanv', 'sant', 'stock'].includes(a) && !canEdit()) { render(); return; }
-    if (a === 'temp') { const r = day.readings[id] = day.readings[id] || {}; r[el.dataset.c] = { v: el.value === '' ? '' : Number(el.value), by: person(), at: Date.now() }; saveDay(); renderSoon(); const cl = cfg.coolers.find(c => c.id === el.dataset.c); const st = Report.coolerStatus(cl, el.value); if (st === 'high' || st === 'low') toast(`${cl.name} is ${st === 'high' ? 'too warm' : 'too cold'}. Tell the manager.`, true); }
-    else if (a === 'co2v' || a === 'sanv' || a === 'sant') { const r = day.readings[id] = day.readings[id] || {}; if (a === 'sant') r.time = el.value; else r.v = el.value; r.by = person(); r.at = Date.now(); saveDay(); renderSoon(); }
+    if (a === 'temp') { const r = day.readings[id] = day.readings[id] || {}; r[el.dataset.c] = { v: el.value === '' ? '' : Number(el.value), by: person(), staffId: staffId(), at: Date.now() }; saveDay(); renderSoon(); const cl = cfg.coolers.find(c => c.id === el.dataset.c); const st = Report.coolerStatus(cl, el.value); if (st === 'high' || st === 'low') toast(`${cl.name} is ${st === 'high' ? 'too warm' : 'too cold'}. Tell the manager.`, true); }
+    else if (a === 'co2v' || a === 'sanv' || a === 'sant') { const r = day.readings[id] = day.readings[id] || {}; if (a === 'sant') r.time = el.value; else r.v = el.value; r.by = person(); r.staffId = staffId(); r.at = Date.now(); saveDay(); renderSoon(); }
     else if (a === 'stock') {
-      if (el.value === '') delete day.stock[id]; else { day.stock[id] = { v: Number(el.value), by: person(), at: Date.now() }; cfg.lastCounts[id] = { v: Number(el.value), date: day.date }; saveCfg(false); }
+      if (el.value === '') delete day.stock[id]; else { day.stock[id] = { v: Number(el.value), by: person(), staffId: staffId(), at: Date.now() }; cfg.lastCounts[id] = { v: Number(el.value), date: day.date }; saveCfg(false); }
       saveDay(); renderSoon();
     }
     else if (a === 'role') { const p = cfg.staff[Number(el.dataset.i)]; p.roles = p.roles || []; const r = el.dataset.role; if (el.checked) { if (!p.roles.includes(r)) p.roles.push(r); } else p.roles = p.roles.filter(x => x !== r); saveCfg(); }
@@ -510,18 +521,18 @@
     modal(`<h2>Close &amp; Save Report</h2>
       <div class="summary">${item('Missing required entries', f.missing, 'bad')}${item('Out-of-range readings', f.range, 'bad')}${item('Low stock', f.low, 'warn')}${item('Bartender areas not initialed by a manager', f.unsigned, 'warn')}${item('Bartender tasks not confirmed by a manager', f.unconfirmed, 'warn')}${item('Cash', f.cash, 'bad')}${item('Tasks not checked off', f.unchecked, 'warn')}
       ${!f.missing.length && !f.range.length && !f.unchecked.length ? '<p class="ok-text">Everything is checked off and every reading is in.</p>' : '<p class="muted">You can still close. Anything missing is flagged on the report.</p>'}</div>
-      <div class="sigs"><div><label>Closing bartender <select id="sb">${barts.map(p => `<option>${h(p.name)}</option>`).join('')}<option value="">Other / none</option></select></label><canvas id="padB"></canvas><button class="btn small ghost" id="clrB">Clear</button></div>
+      <div class="sigs"><div><label>Closing bartender <select id="sb">${barts.map(p => `<option value="${h(p.id)}">${h(p.name)}</option>`).join('')}<option value="">Other / none</option></select></label><canvas id="padB"></canvas><button class="btn small ghost" id="clrB">Clear</button></div>
       <div><label>Manager / Lead: <b>${h(person())}</b></label><canvas id="padM"></canvas><button class="btn small ghost" id="clrM">Clear</button></div></div>
       <div class="row end"><button class="btn ghost" data-close>Cancel</button><button class="btn primary big" id="doClose">Close &amp; Save Report</button></div>`, (el, close) => {
       const pb = sigPad(el.querySelector('#padB')); const pm = sigPad(el.querySelector('#padM'));
       el.querySelector('#clrB').onclick = () => pb.clear(); el.querySelector('#clrM').onclick = () => pm.clear();
       el.querySelector('#doClose').onclick = async () => {
         if (pm.isEmpty()) { toast('The manager needs to sign before closing.', true); return; }
-        let bn = el.querySelector('#sb').value;
-        if (!bn && !pb.isEmpty()) bn = (await ask('Bartender name')) || 'Bartender';
-        day.signatures = { manager: { name: person(), img: pm.data(), at: Date.now() } };
-        if (!pb.isEmpty()) day.signatures.bartender = { name: bn, img: pb.data(), at: Date.now() };
-        day.closed = { at: Date.now(), by: person() }; saveDay();
+        let bid = el.querySelector('#sb').value || null; let bn = bid ? (cfg.staff.find(p => p.id === bid) || {}).name : '';
+        if (!bid && !pb.isEmpty()) { bn = ((await ask('Bartender name')) || '').trim() || 'Bartender'; bid = staffIdByName(bn); }
+        day.signatures = { manager: { name: person(), staffId: staffId(), img: pm.data(), at: Date.now() } };
+        if (!pb.isEmpty()) day.signatures.bartender = { name: bn, staffId: bid, img: pb.data(), at: Date.now() };
+        day.closed = { at: Date.now(), by: person(), staffId: staffId() }; saveDay();
         const hist = LS.get('tp_history', []); hist.unshift(clone(day)); LS.set('tp_history', hist.slice(0, 30));
         close(); await saveReport(day); render();
       };
@@ -580,8 +591,21 @@
   function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 
   let backupTimer = null;
-  function scheduleBackup() { if (!DBX.connected() || !cfg.dropboxAppKey) return; clearTimeout(backupTimer); backupTimer = setTimeout(() => backupNow().catch(() => {}), 8000); }
-  function backupNow() { return DBX.upload(cfg.dropboxAppKey, appPath('settings.json'), new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' })); }
+  function scheduleBackup() { if (!DBX.connected() || !cfg.dropboxAppKey) return; clearTimeout(backupTimer); backupTimer = setTimeout(() => backupNow().catch(err => { if (err.keepBackup) toast(err.message, true); }), 8000); }
+  // A wiped or brand-new device has none of the staff in the Dropbox backup. Never let it replace that backup by itself,
+  // or everyone's staff IDs would be lost.
+  async function backupNow(force) {
+    if (!force) {
+      const t = await DBX.download(cfg.dropboxAppKey, appPath('settings.json')); let old = null;
+      try { old = t ? JSON.parse(t) : null; } catch (e) { old = null; }
+      const theirs = ((old && old.staff) || []).map(p => p.id);
+      if (theirs.length && !cfg.staff.some(p => theirs.includes(p.id))) {
+        const err = new Error(`Not backed up: the Dropbox backup has ${theirs.length} staff who aren't on this device. Use Restore settings from Dropbox first.`);
+        err.keepBackup = true; throw err;
+      }
+    }
+    return DBX.upload(cfg.dropboxAppKey, appPath('settings.json'), new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' }));
+  }
 
   function printCerts() {
     const w = window.open('', '_blank');
@@ -644,7 +668,7 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     saveCfg(false); ensureDay(); render();
     if (cfg.dropboxAppKey) {
-      try { if (await DBX.handleRedirect(cfg.dropboxAppKey.trim())) { toast('Dropbox connected'); S.admin = true; S.adminTab = 'settings'; render(); backupNow().catch(() => {}); } }
+      try { if (await DBX.handleRedirect(cfg.dropboxAppKey.trim())) { toast('Dropbox connected'); S.admin = true; S.adminTab = 'settings'; render(); backupNow().catch(err => { if (err.keepBackup) toast('Dropbox has a saved staff list. Tap Restore settings from Dropbox to bring it back.', true); }); } }
       catch (err) { toast(err.message, true); }
       if (DBX.connected() && LS.get('tp_pending', []).length && navigator.onLine) retryPending();
     }

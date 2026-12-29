@@ -109,7 +109,7 @@ window.Cash = (function () {
     else if (a === 'cash-pq') { sd.petty.q = sd.petty.q || {}; sd.petty.q[el.dataset.v] = el.value === '' ? '' : Number(el.value); }
     else if (a === 'cash-out') { sd.petty.out[Number(el.dataset.i)][el.dataset.k] = el.value; }
     else return false;
-    sd.editedBy = ctx.person(); sd.editedAt = Date.now();
+    sd.editedBy = ctx.person(); sd.editedById = ctx.staffId(); sd.editedAt = Date.now();
     return true;
   }
   function click(ctx, el) {
@@ -120,7 +120,7 @@ window.Cash = (function () {
     const sd = stageData(ctx.day, st);
     if (a === 'cash-out-add') { sd.petty.out = sd.petty.out || []; sd.petty.out.push({ desc: '', amt: '' }); return true; }
     if (a === 'cash-out-del') { sd.petty.out.splice(Number(el.dataset.i), 1); return true; }
-    if (a === 'cash-save') { sd.by = ctx.person(); sd.savedAt = Date.now(); ctx.toast('Count saved'); return true; }
+    if (a === 'cash-save') { sd.by = ctx.person(); sd.staffId = ctx.staffId(); sd.savedAt = Date.now(); ctx.toast('Count saved'); return true; }
     return false;
   }
   function defaultStage(day) {
